@@ -81,6 +81,23 @@ function M.lines(text, max_bytes, max_lines)
   return lines
 end
 
+--- `text` without its control characters (C0 but tab and newline, DEL, C1): they say nothing in an article or a
+--- name, and Neovim would draw them as ^[ and the like.
+---@param text string
+---@return string
+function M.strip_controls(text) return (text:gsub("[%z\1-\8\11-\31\127]", ""):gsub("\194[\128-\159]", "")) end
+
+--- The longest address a link may have.
+M.URL_MAX_BYTES = 2048
+
+--- Whether `url` is a web address that may be opened or shown as a link's target: http or https, without a
+--- space or a control character, of a sane length. The one rule for every link that comes from LeetCode.
+---@param url any
+---@return boolean
+function M.is_web_url(url)
+  return type(url) == "string" and #url <= M.URL_MAX_BYTES and url:match "^https?://[^%s%c]+$" ~= nil
+end
+
 --- The first line of `text`, of at most `max_bytes` bytes, with its invisible characters spelled out: for a short
 --- text shown inside a line of ours.
 ---@param text string

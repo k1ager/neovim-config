@@ -88,6 +88,22 @@ function M.act(action)
   run(console)
 end
 
+--- Adds `lines`, an input LeetCode named, as the last testcase of the current tab's problem, and shows it.
+---@param lines string[]
+function M.add_input(lines)
+  local console = panel_of(vim.api.nvim_get_current_tabpage())
+  if not console then return vim.notify("LeetCode: no problem is open in this tab.", vim.log.levels.WARN) end
+  console:add_input(lines)
+end
+
+--- What the values of a testcase of the problem in `tabpage` are called, when the problem names them all.
+---@param tabpage integer
+---@return string[]?
+function M.labels(tabpage)
+  local console = panel_of(tabpage)
+  return console and console.shape.labels or nil
+end
+
 --- The panel's window in `tabpage`, while it is shown: for tests.
 ---@param tabpage integer
 ---@return integer?

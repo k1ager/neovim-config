@@ -14,12 +14,13 @@ local M = {}
 M.GROUP = "<Leader>L"
 
 -- Where a key exists: in a problem's solution only; in its solution and the other buffers of that problem
--- (description, testcase panel, info); or there and in the menu.
+-- (description and the views in its place, testcase panel, info); or there and in the menu.
 local SOLUTION = { solution = true }
 local PROBLEM = { solution = true, pane = true }
 local EVERYWHERE = { solution = true, pane = true, menu = true }
 
 local function pages() return require "user.leetcode.pages" end
+local function pane() return require "user.leetcode.pane" end
 local function solutions() return require "user.leetcode.solutions" end
 
 -- A key of the testcase panel: its `action` (lua/user/leetcode/panel/init.lua, act) in the panel of the tab's
@@ -30,7 +31,7 @@ local function panel_key(name, lhs, desc, action)
 end
 
 -- The keys, by the name messages use for them (M.lhs). `run` is a :Leet subcommand, or a function of the buffer.
--- Reserved for later phases: <Leader>Lh, Le, Lw, Lx, LX.
+-- Reserved for later phases: <Leader>Lx, LX.
 local KEYS = {
   { name = "run", lhs = "<Leader>Lr", desc = "Run against the testcases", run = "run", where = PROBLEM },
   { name = "submit", lhs = "<Leader>Ls", desc = "Submit", run = "submit", where = PROBLEM },
@@ -43,9 +44,51 @@ local KEYS = {
   panel_key("remove_case", "<Leader>Lk", "Remove this case", "remove_case"),
   panel_key("source", "<Leader>Lg", "Cases as source / as tabs", "toggle_source"),
   panel_key("reset_cases", "<Leader>LT", "Reset the testcases to the examples", "reset"),
-  panel_key("use_input", "<Leader>Lu", "Use the failing input as a testcase", "use_failing_input"),
-  { name = "description", lhs = "<Leader>Ld", desc = "Description", run = "desc", where = PROBLEM },
-  { name = "stats", lhs = "<Leader>LD", desc = "Description stats", run = "desc stats", where = PROBLEM },
+  {
+    name = "use_input",
+    lhs = "<Leader>Lu",
+    desc = "Use the failing input as a testcase",
+    -- (of the submission whose view the cursor is in, else of the last run)
+    run = function()
+      if not pane().use_failing_input() then require("user.leetcode.panel").act "use_failing_input" end
+    end,
+    where = PROBLEM,
+  },
+  {
+    name = "description",
+    lhs = "<Leader>Ld",
+    desc = "Description",
+    run = function() pane().description() end,
+    where = PROBLEM,
+  },
+  {
+    name = "stats",
+    lhs = "<Leader>LD",
+    desc = "Description stats",
+    run = function() pane().description(true) end,
+    where = PROBLEM,
+  },
+  {
+    name = "editorial",
+    lhs = "<Leader>Le",
+    desc = "Editorial",
+    run = function() pane().open "editorial" end,
+    where = PROBLEM,
+  },
+  {
+    name = "community",
+    lhs = "<Leader>Lw",
+    desc = "Solutions",
+    run = function() pane().open "solutions" end,
+    where = PROBLEM,
+  },
+  {
+    name = "submissions",
+    lhs = "<Leader>Lh",
+    desc = "Submissions",
+    run = function() pane().open "submissions" end,
+    where = PROBLEM,
+  },
   { name = "info", lhs = "<Leader>Li", desc = "Hints, topics, similar problems", run = "info", where = PROBLEM },
   { name = "language", lhs = "<Leader>Ll", desc = "Language", run = "lang", where = PROBLEM },
   { name = "list", lhs = "<Leader>Lp", desc = "Problem list", run = "list", where = EVERYWHERE },
@@ -207,10 +250,11 @@ end
 function M.on_enter()
   augroup = vim.api.nvim_create_augroup("user_leetcode_keys", { clear = true })
   vim.api.nvim_create_autocmd("BufEnter", { group = augroup, callback = function(ev) decorate(ev.buf) end })
-  -- (the menu and the plugin's popups get their filetype after they were entered, or without being entered)
+  -- (the menu, the plugin's popups and the views get their filetype after they were entered, or without being
+  -- entered)
   vim.api.nvim_create_autocmd("FileType", {
     group = augroup,
-    pattern = require("user.leetcode.plugin").filetype(),
+    pattern = vim.list_extend({ require("user.leetcode.plugin").filetype() }, buffers.own_filetypes()),
     callback = function(ev) decorate(ev.buf) end,
   })
   -- (unloading clears a buffer's mappings, ours and the shadows: on :bdelete and :bunload too, which leave the buffer

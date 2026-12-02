@@ -1036,7 +1036,7 @@ local run, err = xpcall(function()
   local urls = require "leetcode.api.urls"
   local interpreter = require "leetcode.api.interpreter"
   local MARK = stub.MARK
-  local WEBSITE = "submit on the website: <Leader>Ly copies the code, <Leader>Lo opens the problem."
+  local WEBSITE = "use the website: <Leader>Ly copies the code, <Leader>Lo opens the problem."
   local ENDPOINT = "/stand-in/"
   write(cache, { ("csrftoken=%s; LEETCODE_SESSION=%s"):format(secret "csrf-requests", secret "sess-requests") })
 

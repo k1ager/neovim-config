@@ -179,6 +179,19 @@ function M.write_problem_list(entries) require("leetcode.cache.problemlist").wri
 
 ---------------------------------------------------------------------------------------------------- stand-in
 
+--- The variables of a GraphQL request.
+---@param req leetcode_stub.Request
+---@return table?
+function M.variables(req)
+  local decoded, body = pcall(vim.json.decode, req.body)
+  return decoded and type(body) == "table" and type(body.variables) == "table" and body.variables or nil
+end
+
+--- A GraphQL answer with `data`.
+---@param data table
+---@return table
+function M.graphql(data) return { status = 200, body = vim.json.encode { data = data } } end
+
 --- The title slug a "question" request asks for.
 ---@param req leetcode_stub.Request
 ---@return string?
@@ -193,12 +206,16 @@ end
 local MODES = { silent = true, held = true, raise = true, timeout = true }
 local UNANSWERED = { status = 400, body = [[{"error":"stand-in"}]] }
 
---- The kind of a request, which `says` is keyed by: "auth" and "question" for those GraphQL queries, "graphql"
---- for the others, "interpret", "submit" and "check" for running code, and the endpoint itself for the rest.
+--- The kind of a request, which `says` is keyed by: "auth" and "question" for those GraphQL queries, the
+--- operation's name for a query of lua/user/leetcode/queries.lua ("submissionList", ...), "graphql" for the
+--- others, "interpret", "submit" and "check" for running code, and the endpoint itself for the rest.
 local function kind_of(endpoint, body)
   if endpoint == "/graphql/" then
     if has(body, "globalData") then return "auth" end
     if has(body, "question(titleSlug") then return "question" end
+    for _, operation in ipairs(require("user.leetcode.queries").OPERATIONS) do
+      if has(body, ("query %s("):format(operation)) then return operation end
+    end
     return "graphql"
   end
   if endpoint:match "^/problems/.+/interpret_solution/$" then return "interpret" end

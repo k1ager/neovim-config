@@ -11,8 +11,10 @@
 -- sent twice. The menu's "Last Session" (l) reopens the problems that were open when LeetCode or Neovim was last
 -- left. In a LeetCode tab \ shows the Problems view in neo-tree (lua/user/leetcode/tree/), which closes with its
 -- tab's problem or menu. A problem has its testcases and results in a panel under the code
--- (lua/user/leetcode/panel/). The hooks below use parts of the plugin that are not its API: before keeping an
--- update of the plugin, run tests/run.sh with the tests lua/user/leetcode/plugin.lua names (UPDATE_TESTS).
+-- (lua/user/leetcode/panel/), and its editorial, the community's solutions and your submissions where its
+-- description is (lua/user/leetcode/pane/). The hooks below use parts of the plugin that are not its API: before
+-- keeping an update of the plugin, run tests/run.sh with the tests lua/user/leetcode/plugin.lua names
+-- (UPDATE_TESTS).
 
 -- The config's parts that follow LeetCode, each a module with on_enter (after :Leet has started) and on_leave
 -- (at :Leet exit, after the plugin has closed the problems). Leaving runs them in reverse. A new feature adds its
@@ -23,6 +25,7 @@ local PARTS = {
   "user.leetcode.python",
   "user.leetcode.keys",
   "user.leetcode.panel",
+  "user.leetcode.pane",
   "user.leetcode.solutions",
   "user.leetcode.exit",
   "user.leetcode.last_session",

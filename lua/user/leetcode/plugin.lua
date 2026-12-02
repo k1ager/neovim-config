@@ -3,8 +3,9 @@
 -- and its signed-in state; buttons on its menu's pages; how it starts (always in a tab of its own) and the guards
 -- on its requests, on the problems they fetch and on its wait for a verdict; where its menu, buffers, tabs and problems are and how it names
 -- solution files; its problem-list cache, opening a problem as its picker does, how its picker shows problems
--- (icons, colours), a hook before it closes its problems as it is left, and a problem's console, which the
--- testcase panel replaces (lua/user/leetcode/panel/). Each replaced function is checked as it is installed, and
+-- (icons, colours), a hook before it closes its problems as it is left, a problem's console, which the testcase
+-- panel replaces (lua/user/leetcode/panel/), and for the views of a problem (lua/user/leetcode/pane/) its
+-- description's window, the solution's code section and its GraphQL requests. Each replaced function is checked as it is installed, and
 -- has a test that fails when the plugin stops calling it. None of these is the plugin's API: after an update of
 -- the plugin, run tests/run.sh with the tests of UPDATE_TESTS. Its modules are required only inside functions:
 -- they capture the configuration when first required and fail before :Leet has started.
@@ -15,7 +16,8 @@ local M = {}
 
 --- The tests to run (tests/run.sh) before keeping an update of leetcode.nvim: the ones that fail when a part of
 --- the plugin used here has changed.
-M.UPDATE_TESTS = "leetcode leetcode_problem leetcode_exit leetcode_python leetcode_resume leetcode_tree leetcode_panel"
+M.UPDATE_TESTS =
+  "leetcode leetcode_problem leetcode_exit leetcode_python leetcode_resume leetcode_tree leetcode_panel leetcode_views"
 
 --- How long, in seconds, curl may take over a run, a submission or a check of their verdict before it gives up
 --- (exit 28), instead of leaving the runner busy for as long as a connection hangs.
@@ -740,6 +742,204 @@ function M.run(problem, submit, on_not_sent)
   return true
 end
 
+---------------------------------------------------------------------------------- the description's window
+-- A problem's description is a split at the left of its tab (lua/leetcode-ui/split/description.lua). The views
+-- of lua/user/leetcode/pane/ are shown in its window, as the website shows Description, Editorial, Solutions
+-- and Submissions in one pane: the plugin closes that window with the problem, whatever buffer it shows.
+
+-- How the plugin sets the description's window up (Description:mount), for a view to look alike. Window options
+-- set for one buffer do not carry over to the next buffer shown in the window.
+M.DESCRIPTION_LOOK = {
+  winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder",
+  wrap = true,
+  colorcolumn = "",
+  foldlevel = 999,
+  foldcolumn = "1",
+  cursorcolumn = false,
+  cursorline = false,
+  number = false,
+  relativenumber = false,
+  list = false,
+  spell = false,
+  signcolumn = "no",
+  linebreak = true,
+}
+
+-- leetcode.nvim's object of the problem in `tabpage`.
+local function question_in(tabpage)
+  if not M.loaded() then return nil end
+  for _, tab in ipairs(question_tabs()) do
+    if tab.tabpage == tabpage then return tab.question end
+  end
+end
+
+-- The description of the problem in `tabpage`.
+local function description_of(tabpage)
+  local q = question_in(tabpage)
+  if not q then return nil end
+  local description = q.description
+  if
+    type(description) ~= "table"
+    or type(description.show) ~= "function"
+    or type(description.hide) ~= "function"
+    or type(description.visible) ~= "boolean"
+  then
+    changed "a problem's description is not the split the views are shown in (question.description: show, hide, visible)"
+  end
+  return description
+end
+
+--- The window of the description of the problem in `tabpage`, while it is shown, whatever buffer it shows.
+---@param tabpage integer
+---@return integer?
+function M.description_window(tabpage)
+  local description = description_of(tabpage)
+  local win = description and description.visible and description.winid
+  return type(win) == "number" and vim.api.nvim_win_is_valid(win) and win or nil
+end
+
+--- Whether that window shows the description itself.
+---@param tabpage integer
+---@return boolean
+function M.description_shown(tabpage)
+  local win = M.description_window(tabpage)
+  return win ~= nil and vim.api.nvim_win_get_buf(win) == description_of(tabpage).bufnr
+end
+
+-- Puts `buf` into the description's window `win`, which keeps its buffer otherwise (winfixbuf), as the plugin's
+-- own helper does (lua/leetcode-ui/utils.lua, win_set_buf). With the window current: heirline's handlers act on
+-- the current window, taking it for the buffer's.
+local function swap_into(win, buf)
+  vim.api.nvim_set_option_value("winfixbuf", false, { win = win })
+  vim.api.nvim_win_call(win, function() vim.api.nvim_win_set_buf(win, buf) end)
+  vim.api.nvim_set_option_value("winfixbuf", true, { win = win })
+end
+
+-- The description's window of the problem in `tabpage`, the current tab, shown first when it is hidden; nil in a
+-- tab without a problem.
+local function opened_description(tabpage)
+  local description = description_of(tabpage)
+  if not description then return nil end
+  if not M.description_window(tabpage) then
+    -- (the plugin opens the split in the current tab)
+    assert(tabpage == vim.api.nvim_get_current_tabpage(), "the description is opened in the current tab only")
+    description:show()
+  end
+  local win = M.description_window(tabpage)
+  if not win or type(description.bufnr) ~= "number" then
+    changed "a shown description has no window or buffer (question.description: winid, bufnr)"
+  end
+  return win
+end
+
+--- Shows `buf` in the description's window of the problem in `tabpage`, opening that window when the
+--- description is hidden (then `tabpage` must be the current tab), with the description's look. Returns the
+--- window, or nil in a tab without a problem.
+---@param tabpage integer
+---@param buf integer
+---@return integer?
+function M.show_in_description(tabpage, buf)
+  local win = opened_description(tabpage)
+  if not win then return nil end
+  swap_into(win, buf)
+  for name, value in pairs(M.DESCRIPTION_LOOK) do
+    vim.api.nvim_set_option_value(name, value, { win = win, scope = "local" })
+  end
+  return win
+end
+
+--- Puts the description itself back into its window in `tabpage`, opening the window when it is hidden. Returns
+--- the window, or nil in a tab without a problem.
+---@param tabpage integer
+---@return integer?
+function M.show_description(tabpage)
+  local win = opened_description(tabpage)
+  if not win then return nil end
+  local buf = description_of(tabpage).bufnr
+  if vim.api.nvim_win_get_buf(win) ~= buf then swap_into(win, buf) end
+  return win
+end
+
+------------------------------------------------------------------------------------------ the code section
+
+--- Why a solution's code is not read or replaced.
+M.NO_CODE_SECTION = "The solution lacks its `@leet start` and `@leet end` lines, in that order."
+M.CODE_HAS_MARKER =
+  "The code holds a line with `@leet start` or `@leet end`, which would cut the solution's code short."
+
+-- The solution's code section of the problem in `tabpage`, as leetcode.nvim finds it
+-- (lua/leetcode-ui/question.lua, editor_section_range): the lines between its markers.
+local function code_range(tabpage)
+  local q = question_in(tabpage)
+  if not q then return nil end
+  if type(q.editor_section_range) ~= "function" or type(q.editor_section_replace) ~= "function" then
+    changed "a problem no longer finds and replaces its code section (question: editor_section_range, editor_section_replace)"
+  end
+  local range = q:editor_section_range "code"
+  if type(range) ~= "table" or type(range.lines) ~= "table" then
+    changed "a code section no longer has the solution's lines (editor_section_range: lines)"
+  end
+  local first, last = range.start_i, range.end_i
+  -- (an empty section ends on the line before its first)
+  if type(first) ~= "number" or type(last) ~= "number" or first > last + 1 then return nil end
+  return q, range.lines, first, last
+end
+
+---@class user.leetcode.CodeSection the solution's lines
+---@field before string[] up to and with the start marker
+---@field code string[]
+---@field after string[] from the end marker on
+
+--- The solution of the problem in `tabpage`, cut at its code section; nil, and why, without a whole section.
+---@param tabpage integer
+---@return user.leetcode.CodeSection?
+---@return string? reason
+function M.code_section(tabpage)
+  local q, lines, first, last = code_range(tabpage)
+  if not q then return nil, M.NO_CODE_SECTION end
+  return {
+    before = vim.list_slice(lines, 1, first - 1),
+    code = vim.list_slice(lines, first, last),
+    after = vim.list_slice(lines, last + 1),
+  }
+end
+
+-- Whether a line of `code` holds a marker of the code section: leetcode.nvim takes the last line with one for
+-- the section's end, so such code would be cut short the next time the section is read.
+local function has_marker(code)
+  local utils = require "leetcode.utils"
+  if type(utils.section_tag) ~= "function" then changed "it no longer names its code markers (utils.section_tag)" end
+  local first, last = utils.section_tag("code", true), utils.section_tag("code", false)
+  return vim.iter(code):any(function(line) return line:find(first, 1, true) or line:find(last, 1, true) end)
+end
+
+--- The lines of the solution of the problem in `tabpage` with `code` in place of its code, the solution itself
+--- untouched; nil, and why, when it has no whole code section or `code` holds a marker.
+---@param tabpage integer
+---@param code string[]
+---@return string[]?
+---@return string? reason
+function M.solution_with(tabpage, code)
+  local section, reason = M.code_section(tabpage)
+  if not section then return nil, reason end
+  if has_marker(code) then return nil, M.CODE_HAS_MARKER end
+  return vim.list_extend(vim.list_extend(section.before, code), section.after)
+end
+
+--- Makes `code` the solution's code of the problem in `tabpage`, as one change that `u` takes back, and returns
+--- true; nil, and why, with the solution untouched, when it has no whole code section or `code` holds a marker.
+---@param tabpage integer
+---@param code string[]
+---@return true?
+---@return string? reason
+function M.replace_code(tabpage, code)
+  local q = code_range(tabpage)
+  if not q then return nil, M.NO_CODE_SECTION end
+  if has_marker(code) then return nil, M.CODE_HAS_MARKER end
+  q:editor_section_replace(code, "code")
+  return true
+end
+
 local start_tab -- the tab page the last :Leet was run from
 local standalone_off = false
 
@@ -970,6 +1170,52 @@ function M.guard_requests(website)
     install_guards(website)
   end
   setup_wrapped = true
+end
+
+---------------------------------------------------------------------------------------- queries of our own
+
+--- How long, in seconds, curl may take over a query of lua/user/leetcode/queries.lua.
+M.QUERY_MAX_S = 20
+
+--- Why a query has no answer, besides the texts of a failed request (errors.lua).
+M.ONLY_COM = "These views work with leetcode.com only."
+M.GRAPHQL_ERROR = "LeetCode answered with an error."
+M.UNEXPECTED_ANSWER = "LeetCode sent an answer of an unexpected shape."
+
+--- Sends the GraphQL `query` with `variables` to LeetCode, as leetcode.nvim sends its own (its headers, the
+--- session's cookie when there is one, the request guards), once: a server error is not asked again, where the
+--- plugin would repeat the request five times at once. `on_done` is called once, on the main loop, with the
+--- answer's `data`, or with nil and a fixed text that says why there is none. GraphQL reports an error with
+--- status 200, in a list `errors` whose messages can quote the request: they are never shown. With `partial`
+--- the data is given although the answer has errors too (LeetCode sends what it could resolve). Sends nothing
+--- for another site than leetcode.com, whose schema alone the queries were checked against.
+---@param query string
+---@param variables table
+---@param on_done fun(data: table?, reason: string?)
+---@param partial boolean?
+function M.graphql(query, variables, on_done, partial)
+  if not guards_installed then
+    error("plugin.graphql before leetcode.nvim has started: the request would go unguarded", 2)
+  end
+  if M.domain() ~= "com" then
+    vim.schedule(function() on_done(nil, M.ONLY_COM) end)
+    return
+  end
+  local utils = require "leetcode.api.utils"
+  if type(utils.query) ~= "function" then changed "it no longer sends GraphQL with leetcode.api.utils.query" end
+  utils.query(query, variables, {
+    retry = 0,
+    raw = { "--max-time", tostring(M.QUERY_MAX_S) },
+    callback = function(res, err)
+      if err then return on_done(nil, type(err.msg) == "string" and err.msg or errors.REQUEST_FAILED) end
+      if type(res) ~= "table" then return on_done(nil, M.UNEXPECTED_ANSWER) end
+      local has_data = type(res.data) == "table"
+      local has_errors = type(res.errors) == "table" and next(res.errors) ~= nil
+      if has_errors and not (partial and has_data) then return on_done(nil, M.GRAPHQL_ERROR) end
+      if not has_data then return on_done(nil, M.UNEXPECTED_ANSWER) end
+      on_done(res.data)
+    end,
+  })
 end
 
 -- The list of buttons on the menu's page `page` (a module leetcode-ui.group.page.<page>).

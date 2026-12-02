@@ -38,7 +38,7 @@ local CURL_EXITS = {
 local AFTER_SENDING = { [16] = true, [28] = true, [52] = true, [56] = true, [92] = true }
 
 local function on_website(website)
-  return ("submit on the website: %s copies the code, %s opens the problem."):format(website.copy, website.open)
+  return ("use the website: %s copies the code, %s opens the problem."):format(website.copy, website.open)
 end
 
 -- How much of a body is searched for a marker: the pages they come from have them near the top (a page's title,
@@ -87,6 +87,13 @@ function M.classify(status, headers, body, website)
       .. on_website(website)
   end
   if status == 429 then return "LeetCode asks to slow down (HTTP 429): wait a little before trying again." end
+  -- (GraphQL's own words for a query that names what the schema does not have)
+  if
+    status == 400
+    and (holds(page, "cannot query field") or holds(page, "unknown argument") or holds(page, "unknown type"))
+  then
+    return "LeetCode's API has changed (HTTP 400): a query of leetcode.nvim or of lua/user/leetcode/queries.lua needs updating."
+  end
   if status >= 500 then return ("LeetCode had a server error (HTTP %s). Try again later."):format(status) end
   return ("LeetCode refused the request (HTTP %s)."):format(status)
 end
