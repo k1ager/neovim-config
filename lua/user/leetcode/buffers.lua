@@ -27,8 +27,8 @@ local function in_problem_tab(buf)
 end
 
 --- What `buf` (0: the current one) is to LeetCode: "menu"; "pane" for every other buffer of leetcode.nvim's own
---- (description, console, info and its other popups, which one policy serves); "solution" for a solution file
---- shown in a problem tab; nil for any other buffer. A solution file in a normal tab is no LeetCode buffer, and
+--- (description, info and its other popups) and for the testcase panel's, which one policy serves; "solution" for
+--- a solution file shown in a problem tab; nil for any other buffer. A solution file in a normal tab is no LeetCode buffer, and
 --- neither is a problem's solution in the moment leetcode.nvim opens it, before it has registered the problem.
 ---@param buf integer
 ---@return "solution"|"pane"|"menu"|nil
@@ -36,7 +36,8 @@ function M.kind(buf)
   if not plugin.loaded() then return nil end
   if buf == 0 then buf = vim.api.nvim_get_current_buf() end
   if buf == plugin.menu_buffer() then return "menu" end
-  if vim.bo[buf].filetype == plugin.filetype() then return "pane" end
+  local filetype = vim.bo[buf].filetype
+  if filetype == plugin.filetype() or filetype == require("user.leetcode.panel").FILETYPE then return "pane" end
   local name = vim.api.nvim_buf_get_name(buf)
   if vim.bo[buf].buftype == "" and name ~= "" and M.is_solution_file(name) and in_problem_tab(buf) then
     return "solution"

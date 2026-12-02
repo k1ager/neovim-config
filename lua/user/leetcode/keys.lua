@@ -4,16 +4,17 @@
 -- other buffers keep a few groups and hide the rest. Both are set again on every entry into such a buffer, which
 -- picks up keys made since, and are undone when LeetCode is left, or when the buffer stops being a LeetCode buffer
 -- (a solution shown in a tab of its own): nothing stays in other buffers. The keys run :Leet commands, the
--- plugin's documented interface.
+-- plugin's documented interface, or this configuration's own parts.
 local buffers = require "user.leetcode.buffers"
 local hidden_keys = require "user.hidden_keys"
 
 local M = {}
 
-local GROUP = "<Leader>L"
+--- What every LeetCode key starts with.
+M.GROUP = "<Leader>L"
 
--- Where a key exists: in a problem's solution only; in its solution and the plugin's buffers of that problem
--- (description, console, info); or there and in the menu.
+-- Where a key exists: in a problem's solution only; in its solution and the other buffers of that problem
+-- (description, testcase panel, info); or there and in the menu.
 local SOLUTION = { solution = true }
 local PROBLEM = { solution = true, pane = true }
 local EVERYWHERE = { solution = true, pane = true, menu = true }
@@ -21,12 +22,28 @@ local EVERYWHERE = { solution = true, pane = true, menu = true }
 local function pages() return require "user.leetcode.pages" end
 local function solutions() return require "user.leetcode.solutions" end
 
+-- A key of the testcase panel: its `action` (lua/user/leetcode/panel/init.lua, act) in the panel of the tab's
+-- problem, from any of the problem's windows.
+local function panel_key(name, lhs, desc, action)
+  local function run() require("user.leetcode.panel").act(action) end
+  return { name = name, lhs = lhs, desc = desc, run = run, where = PROBLEM }
+end
+
 -- The keys, by the name messages use for them (M.lhs). `run` is a :Leet subcommand, or a function of the buffer.
 -- Reserved for later phases: <Leader>Lh, Le, Lw, Lx, LX.
 local KEYS = {
   { name = "run", lhs = "<Leader>Lr", desc = "Run against the testcases", run = "run", where = PROBLEM },
   { name = "submit", lhs = "<Leader>Ls", desc = "Submit", run = "submit", where = PROBLEM },
-  { name = "console", lhs = "<Leader>Lc", desc = "Console", run = "console", where = PROBLEM },
+  -- (:Leet console reaches the panel, which has taken the place of the plugin's console)
+  { name = "console", lhs = "<Leader>Lc", desc = "Testcase panel", run = "console", where = PROBLEM },
+  panel_key("panel_tab", "<Leader>Lt", "Testcase / Test Result", "switch_tab"),
+  panel_key("next_case", "<Leader>Ln", "Next case", "next_case"),
+  panel_key("prev_case", "<Leader>LN", "Previous case", "prev_case"),
+  panel_key("add_case", "<Leader>La", "Add a case (a copy of this one)", "copy_case"),
+  panel_key("remove_case", "<Leader>Lk", "Remove this case", "remove_case"),
+  panel_key("source", "<Leader>Lg", "Cases as source / as tabs", "toggle_source"),
+  panel_key("reset_cases", "<Leader>LT", "Reset the testcases to the examples", "reset"),
+  panel_key("use_input", "<Leader>Lu", "Use the failing input as a testcase", "use_failing_input"),
   { name = "description", lhs = "<Leader>Ld", desc = "Description", run = "desc", where = PROBLEM },
   { name = "stats", lhs = "<Leader>LD", desc = "Description stats", run = "desc stats", where = PROBLEM },
   { name = "info", lhs = "<Leader>Li", desc = "Hints, topics, similar problems", run = "info", where = PROBLEM },
@@ -117,7 +134,7 @@ local augroup -- from on_enter to on_leave
 
 -- This module's keys in `buf`, of `kind`.
 local function set_keys(buf, kind)
-  local maps, set = { [GROUP] = { desc = "LeetCode" } }, {}
+  local maps, set = { [M.GROUP] = { desc = "LeetCode" } }, {}
   for _, key in ipairs(KEYS) do
     if key.where[kind] then
       local run = key.run
@@ -174,6 +191,16 @@ function M.lhs(name)
   local found = vim.iter(KEYS):find(function(key) return key.name == name end)
   if not found then error(("user.leetcode.keys has no key named %q"):format(name), 2) end
   return found.lhs
+end
+
+--- What follows GROUP in the key of the action `name`, for a text that names several keys after naming GROUP
+--- once.
+---@param name string
+---@return string
+function M.suffix(name)
+  local lhs = M.lhs(name)
+  if not vim.startswith(lhs, M.GROUP) then error(("the key named %q is none of %s"):format(name, M.GROUP), 2) end
+  return lhs:sub(#M.GROUP + 1)
 end
 
 --- leetcode.nvim's `enter` hook: from now on every entry into a LeetCode buffer sets its keys.

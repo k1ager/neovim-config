@@ -3,15 +3,19 @@
 -- and its signed-in state; buttons on its menu's pages; how it starts (always in a tab of its own) and the guards
 -- on its requests and on the problems they fetch; where its menu, buffers, tabs and problems are and how it names
 -- solution files; its problem-list cache, opening a problem as its picker does, how its picker shows problems
--- (icons, colours), and a hook before it closes its problems as it is left. Each replaced function is checked as
--- it is installed, and has a test that fails when the plugin stops calling it. None of these is the plugin's API:
--- after an update of the plugin, run tests/run.sh leetcode leetcode_problem leetcode_exit leetcode_python
--- leetcode_resume leetcode_tree. Its modules are required only inside functions: they capture the configuration
--- when first required and fail before :Leet has started.
+-- (icons, colours), a hook before it closes its problems as it is left, and a problem's console, which the
+-- testcase panel replaces (lua/user/leetcode/panel/). Each replaced function is checked as it is installed, and
+-- has a test that fails when the plugin stops calling it. None of these is the plugin's API: after an update of
+-- the plugin, run tests/run.sh with the tests of UPDATE_TESTS. Its modules are required only inside functions:
+-- they capture the configuration when first required and fail before :Leet has started.
 local errors = require "user.leetcode.errors"
 local json_file = require "user.json_file"
 
 local M = {}
+
+--- The tests to run (tests/run.sh) before keeping an update of leetcode.nvim: the ones that fail when a part of
+--- the plugin used here has changed.
+M.UPDATE_TESTS = "leetcode leetcode_problem leetcode_exit leetcode_python leetcode_resume leetcode_tree leetcode_panel"
 
 --- How long, in seconds, curl may take over a run, a submission or a check of their verdict before it gives up
 --- (exit 28), instead of leaving the runner busy for as long as a connection hangs.
@@ -33,9 +37,7 @@ local PRIVATE = 384 -- 0600
 local added_buttons = {} ---@type table<string, table<string, table>>
 
 local function changed_text(what)
-  return ("leetcode.nvim changed: %s (lua/user/leetcode/plugin.lua; run tests/run.sh leetcode leetcode_problem leetcode_exit leetcode_python leetcode_resume leetcode_tree)"):format(
-    what
-  )
+  return ("leetcode.nvim changed: %s (lua/user/leetcode/plugin.lua; run tests/run.sh %s)"):format(what, M.UPDATE_TESTS)
 end
 local function changed(what) error(changed_text(what), 0) end
 
@@ -495,6 +497,243 @@ function M.difficulty_hl(difficulty)
   end
   local hl = ui_utils.diff_to_hl(difficulty)
   return hl ~= "" and hl or nil
+end
+
+---------------------------------------------------------------------------------------- a problem's console
+-- leetcode.nvim keeps a problem's testcases and results in its console, a float (lua/leetcode-ui/layout/console.lua).
+-- install_console puts an object of ours in its place, through which the plugin's own commands, runner and
+-- requests reach the testcase panel. All that the plugin does with a problem's console, which
+-- tests/leetcode_panel.lua checks against the plugin's source:
+--   q.console:toggle()                      :Leet console
+--   q.console:run(submit)                   :Leet run and :Leet submit
+--   q.console.testcase:content()            the testcases of a run, as its request is built
+--   q.console.testcase:snapshot(id, res)    LeetCode took the request
+--   q.console.result:clear()                the same
+--   q.console.result:handle(item)           a verdict
+--   q.console:unmount()                     the problem closes
+
+---@class user.leetcode.Problem a problem open in leetcode.nvim
+---@field slug string its title slug
+---@field winid integer the solution's window
+---@field examples string[] LeetCode's example testcases, each one case's lines joined by newlines
+---@field meta any its decoded metadata (what it takes, and the names), or what the plugin has in its place
+
+---@class user.leetcode.ConsoleHandlers what a problem's console does
+---@field run fun(submit: boolean) :Leet run (false) and :Leet submit (true)
+---@field toggle fun() :Leet console
+---@field close fun() the problem closes; nothing is called after it
+---@field sent_text fun(): string the testcases of the run that is being sent, as LeetCode takes them
+---@field accepted fun() LeetCode took the run or submission, and judges it
+---@field progress fun(state: "pending"|"judging"|nil, failure: string?) how far LeetCode is; or, without a state, why there will be no verdict (a fixed text)
+---@field result fun(item: table) LeetCode's verdict, as decoded from its answer
+
+-- By console of ours: its handlers, until its problem has closed.
+local consoles = setmetatable({}, { __mode = "k" }) ---@type table<table, user.leetcode.ConsoleHandlers|false>
+-- By problem: the plugin's object for it.
+local questions = setmetatable({}, { __mode = "k" }) ---@type table<user.leetcode.Problem, table>
+-- By the plugin's object of a problem: what to call when the plugin sends a run or submission of it.
+local on_sent = setmetatable({}, { __mode = "k" }) ---@type table<table, fun()>
+local interpreter_wrapped = false
+
+-- A table that has `fields` and raises on any other: a use of the console that this file does not know.
+local function strict(name, fields)
+  return setmetatable(fields, {
+    __index = function(_, key) changed(("it uses %s.%s, which the testcase panel does not have"):format(name, key)) end,
+  })
+end
+
+-- Calls a handler of the panel from one of the plugin's callbacks. A handler that raised there would end the
+-- callback early: before the first check of a verdict, that leaves the runner busy until Neovim restarts.
+local function call_panel(handler, ...)
+  local ran, err = xpcall(handler, debug.traceback, ...)
+  if not ran then vim.notify(("LeetCode: the testcase panel failed: %s"):format(err), vim.log.levels.ERROR) end
+end
+
+-- What leetcode.nvim's ResultPopup:handle did besides drawing (lua/leetcode-ui/popup/console/result.lua): a
+-- submission's verdict marks the problem solved or tried in the problem list, and an accepted one updates the
+-- streak.
+local function record_submission(slug, item)
+  if type(item._) ~= "table" then changed "a verdict has no notes of the plugin's (item._)" end
+  if not item._.submission then return end
+  local problemlist = require "leetcode.cache.problemlist"
+  local stats = require("leetcode.config").stats
+  if
+    type(problemlist.change_status) ~= "function"
+    or type(stats) ~= "table"
+    or type(stats.update_streak) ~= "function"
+  then
+    changed "it no longer records a submission with cache.problemlist.change_status and config.stats.update_streak"
+  end
+  local status = item.status_code == 10 and "ac" or "notac"
+  problemlist.change_status(slug, status)
+  if status == "ac" then stats.update_streak() end
+end
+
+local STATES = { PENDING = "pending", STARTED = "judging" }
+
+-- interpreter.run with the panel told what the console is not: that the plugin sends the run, LeetCode's states
+-- while it judges, and a failure before a verdict (the plugin's runner shows those only in its spinner).
+local function watched_run(run)
+  return function(submit, q, body, callback, ...)
+    if on_sent[q] then on_sent[q]() end
+    local handlers = type(q) == "table" and consoles[q.console]
+    if not handlers then return run(submit, q, body, callback, ...) end
+    return run(submit, q, body, function(item, judging, err, ...)
+      callback(item, judging, err, ...)
+      -- (a verdict has reached the console already, through result.handle)
+      if item or not consoles[q.console] then return end
+      if err then
+        call_panel(handlers.progress, nil, type(err) == "table" and type(err.msg) == "string" and err.msg or "")
+      elseif STATES[judging] then
+        call_panel(handlers.progress, STATES[judging])
+      end
+    end, ...)
+  end
+end
+
+local function wrap_interpreter()
+  if interpreter_wrapped then return end
+  local interpreter = require "leetcode.api.interpreter"
+  if type(interpreter.run) ~= "function" then changed "it no longer sends code with leetcode.api.interpreter.run" end
+  -- (the runner calls it through the module's table: lua/leetcode/runner/init.lua, Runner.handle)
+  interpreter.run = watched_run(interpreter.run)
+  interpreter_wrapped = true
+end
+
+--- The problem `q` (leetcode.nvim's object, as its `question_enter` hook gets it).
+---@param q table
+---@return user.leetcode.Problem
+function M.problem_of(q)
+  local fetched = type(q) == "table" and type(q.q) == "table" and q.q or {}
+  local examples = fetched.testcase_list
+  if
+    not M.is_slug(fetched.title_slug)
+    or type(q.winid) ~= "number"
+    or type(examples) ~= "table"
+    or not vim.iter(examples):all(function(example) return type(example) == "string" end)
+  then
+    changed "a problem lacks its slug, window or example testcases (question.q.title_slug, question.winid, question.q.testcase_list)"
+  end
+  local problem = { slug = fetched.title_slug, winid = q.winid, examples = examples, meta = fetched.meta_data }
+  questions[problem] = q
+  return problem
+end
+
+--- Puts a console of ours in place of leetcode.nvim's for the problem `q` (leetcode.nvim's object, as its
+--- `question_enter` hook gets it), and returns true: `make` is called once with the problem and gives what the
+--- console does. Returns false, without calling `make`, when the problem has such a console already (a language
+--- of it opened: the plugin runs the hook again). Raises, with the problem's console untouched and `make` not
+--- called, when the plugin's console is not what this file knows.
+---@param q table
+---@param make fun(problem: user.leetcode.Problem): user.leetcode.ConsoleHandlers
+---@return boolean installed
+function M.install_console(q, make)
+  local old = type(q) == "table" and q.console
+  if consoles[old] ~= nil then return false end
+  local known = type(old) == "table" and type(old.testcase) == "table" and type(old.result) == "table"
+  local methods = known
+      and {
+        old.run,
+        old.toggle,
+        old.unmount,
+        old.testcase.content,
+        old.testcase.snapshot,
+        old.result.handle,
+        old.result.clear,
+      }
+    or {}
+  if not known or #vim.tbl_filter(function(method) return type(method) == "function" end, methods) ~= 7 then
+    changed "a problem's console is not what the testcase panel replaces (question.console: run, toggle, unmount, testcase.content, testcase.snapshot, result.handle, result.clear)"
+  end
+  local problem = M.problem_of(q)
+  wrap_interpreter()
+  -- The plugin's console made two buffers for each of its two popups as the problem opened, one for the text and
+  -- one for the border. Without autocommands: nui has one on each popup that unmounts the console's layout, which
+  -- makes two more popups and their buffers (nui.layout; lua/leetcode-ui/layout/console.lua, unmount).
+  for _, popup in ipairs { old.testcase, old.result } do
+    for _, part in ipairs { popup, type(popup.border) == "table" and popup.border or {} } do
+      local buf = part.bufnr
+      if type(buf) == "number" and vim.api.nvim_buf_is_valid(buf) and #vim.fn.win_findbuf(buf) == 0 then
+        vim.cmd.bwipeout { args = { buf }, bang = true, mods = { noautocmd = true } }
+      end
+    end
+  end
+
+  local handlers = make(problem)
+  local console
+  local function open() return consoles[console] end
+  console = strict("question.console", {
+    run = function(_, submit) handlers.run(submit == true) end,
+    toggle = function() handlers.toggle() end,
+    -- (never raises: leetcode.nvim would stop closing the problem there, before its description and its own
+    -- record of the problem: lua/leetcode-ui/question.lua, _unmount)
+    unmount = function()
+      if not open() then return end
+      consoles[console] = false
+      call_panel(handlers.close)
+    end,
+    testcase = strict("question.console.testcase", {
+      content = function() return handlers.sent_text() end,
+      snapshot = function()
+        if open() then call_panel(handlers.accepted) end
+      end,
+    }),
+    result = strict("question.console.result", {
+      clear = function() end,
+      handle = function(_, item)
+        if open() then call_panel(handlers.result, item) end
+        record_submission(problem.slug, item)
+      end,
+    }),
+  })
+  consoles[console] = handlers
+  q.console = console
+  return true
+end
+
+-- leetcode.nvim's runner (lua/leetcode/runner/init.lua).
+local function runner()
+  local Runner = require "leetcode.runner"
+  if type(Runner.running) ~= "boolean" or type(Runner.init) ~= "function" or type(Runner.run) ~= "function" then
+    changed "its runner is not what the testcase panel starts (leetcode.runner: running, init, run)"
+  end
+  return Runner
+end
+
+--- Whether a run or submission, of any problem, is still waiting for its verdict: leetcode.nvim sends no other
+--- until then.
+---@return boolean
+function M.runner_busy() return runner().running end
+
+--- Has leetcode.nvim run (`submit` false) or submit the code of `problem`, as its own console does
+--- (lua/leetcode-ui/layout/console.lua, run): through its runner, which builds the request, shows the spinner and
+--- refuses a second run. Returns false, the plugin having said why, when the solution lacks its code markers.
+--- Otherwise true, and should the plugin then send nothing (it logs why), `on_not_sent` is called, on a later
+--- turn of the loop.
+---@param problem user.leetcode.Problem
+---@param submit boolean
+---@param on_not_sent fun()
+---@return boolean started
+function M.run(problem, submit, on_not_sent)
+  local q = assert(questions[problem], "run takes a problem of problem_of")
+  local Runner = runner()
+  if type(q.editor_section_range) ~= "function" then
+    changed "a problem no longer finds its code section (question:editor_section_range)"
+  end
+  local range = q:editor_section_range "code"
+  if type(range) ~= "table" or type(range.is_valid_or_log) ~= "function" then
+    changed "a code section no longer says whether it is whole (is_valid_or_log)"
+  end
+  if not range.is_valid_or_log() then return false end
+  local sent = false
+  on_sent[q] = function() sent = true end
+  -- (scheduled by the plugin: the function below is scheduled after it, and so runs after it)
+  Runner:init(q):run(submit)
+  vim.schedule(function()
+    on_sent[q] = nil
+    if not sent then on_not_sent() end
+  end)
+  return true
 end
 
 local start_tab -- the tab page the last :Leet was run from

@@ -10,9 +10,9 @@
 -- gets an honest text that holds nothing LeetCode sent, never leaves the runner busy, and a submission is never
 -- sent twice. The menu's "Last Session" (l) reopens the problems that were open when LeetCode or Neovim was last
 -- left. In a LeetCode tab \ shows the Problems view in neo-tree (lua/user/leetcode/tree/), which closes with its
--- tab's problem or menu. The hooks below use parts of the plugin that are not its API: run tests/run.sh leetcode
--- leetcode_problem leetcode_exit leetcode_python leetcode_resume leetcode_tree before keeping an update of the
--- plugin.
+-- tab's problem or menu. A problem has its testcases and results in a panel under the code
+-- (lua/user/leetcode/panel/). The hooks below use parts of the plugin that are not its API: before keeping an
+-- update of the plugin, run tests/run.sh with the tests lua/user/leetcode/plugin.lua names (UPDATE_TESTS).
 
 -- The config's parts that follow LeetCode, each a module with on_enter (after :Leet has started) and on_leave
 -- (at :Leet exit, after the plugin has closed the problems). Leaving runs them in reverse. A new feature adds its
@@ -22,6 +22,7 @@ local PARTS = {
   "user.leetcode",
   "user.leetcode.python",
   "user.leetcode.keys",
+  "user.leetcode.panel",
   "user.leetcode.solutions",
   "user.leetcode.exit",
   "user.leetcode.last_session",
@@ -34,6 +35,20 @@ local function each(event, names)
   return vim.tbl_map(function(name)
     return function() require(name)[event]() end
   end, names)
+end
+
+-- A problem has opened, or a language of it: it gets its testcase panel (first: the keys are then set in the
+-- panel's buffers too) and its keys. Neither failing costs the other; the plugin logs what is raised.
+local function on_problem_open(q)
+  local failures = {}
+  for _, step in ipairs {
+    function() require("user.leetcode.panel").on_problem_open(q) end,
+    function() require("user.leetcode.keys").on_problem_open() end,
+  } do
+    local done, err = pcall(step)
+    if not done then failures[#failures + 1] = tostring(err) end
+  end
+  if #failures > 0 then error(table.concat(failures, "; "), 0) end
 end
 
 -- The description and the plugin's other text, closer to the website: body text in the window's own colour (the
@@ -80,7 +95,7 @@ return {
           leave = each("on_leave", vim.iter(PARTS):rev():totable()),
           -- one function, not a list: the plugin appends its own hooks for this event to a list it is given, at
           -- every call (lua/leetcode/utils.lua, get_hooks)
-          question_enter = function() require("user.leetcode.keys").on_problem_open() end,
+          question_enter = on_problem_open,
         },
       }
     end,

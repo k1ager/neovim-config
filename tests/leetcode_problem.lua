@@ -14,7 +14,7 @@
 -- "No" to <Leader>x's question is checked by what it does (the buffer is unmodified before it goes).
 -- Left to check by hand: the description beside the website (body at normal contrast, bold headings, code on a
 -- faint box, the difficulty colours); a new problem in Python 3; quitting with LeetCode open keeps the dashboard's
--- Last Session from before; <Space> in a solution, the description, the console and the menu lists the groups;
+-- Last Session from before; <Space> in a solution, the description, the testcase panel and the menu lists the groups;
 -- <Leader>x answered No leaves the file as it was and closes the problem, Cancel closes nothing; <Leader>Lo and
 -- each page of <Leader>LO open the right page (the forms of the editorial, solutions and submissions addresses).
 -- Not checked: that nothing is written while Neovim quits (Neovim fires no BufHidden then, and v:exiting cannot
@@ -181,7 +181,8 @@ local run, err = xpcall(function()
     return table.concat(all, " ")
   end
   local MENU_KEYS = { "p", "P", "q", "m" }
-  local PROBLEM_KEYS = sorted({ "r", "s", "c", "d", "D", "i", "l", "y", "H", "R", "o", "O" }, MENU_KEYS)
+  local PANEL_KEYS = { "c", "t", "n", "N", "a", "k", "g", "T", "u" }
+  local PROBLEM_KEYS = sorted({ "r", "s", "d", "D", "i", "l", "y", "H", "R", "o", "O" }, PANEL_KEYS, MENU_KEYS)
   ok(
     "a new problem's solution has the LeetCode keys from its first entry",
     leetcode_keys(solution) == PROBLEM_KEYS,
@@ -242,12 +243,21 @@ local run, err = xpcall(function()
   ok("solution: <Leader>d stays", not is_noop(own_map(solution, "<Leader>db")))
   check_kind("description", q.description.bufnr, hidden_elsewhere, PROBLEM_KEYS)
   check_kind("menu", plugin.menu_buffer(), hidden_elsewhere, sorted(MENU_KEYS))
+  -- the testcase panel, which :Leet console shows and hides (tests/leetcode_panel.lua has the rest of it)
+  local panel = require "user.leetcode.panel"
+  local function panel_window() return panel.window(problem_tab) end
+  if not panel_window() then vim.cmd "Leet console" end
+  wait_for("the testcase panel", panel_window)
+  api.nvim_set_current_win(panel_window())
+  check_kind("a testcase", api.nvim_get_current_buf(), hidden_elsewhere, PROBLEM_KEYS)
+  own_map(0, "<Leader>Lt").callback()
+  check_kind("the result", api.nvim_win_get_buf(panel_window()), hidden_elsewhere, PROBLEM_KEYS)
+  own_map(0, "<Leader>Lt").callback()
   vim.cmd "Leet console"
-  wait_for("the console", function() return q.console.testcase.bufnr and q.console.result.bufnr end)
-  check_kind("testcases", q.console.testcase.bufnr, hidden_elsewhere, PROBLEM_KEYS)
-  check_kind("result", q.console.result.bufnr, hidden_elsewhere, PROBLEM_KEYS)
-  vim.cmd "Leet console"
-  api.nvim_set_current_win(q.winid)
+  ok(
+    ":Leet console hides the panel again, and the solution has the focus",
+    not panel_window() and api.nvim_get_current_win() == q.winid
+  )
   local info = own_map(solution, "<Leader>Li")
   ok("<Leader>Li is the info key", info and info.desc == "Hints, topics, similar problems", vim.inspect(info))
   info.callback()
@@ -690,12 +700,13 @@ local run, err = xpcall(function()
     table.sort(keys)
     return table.concat(keys, " ")
   end
-  vim.cmd "Leet console"
-  wait_for("the console", function() return open.console.testcase.winid end)
+  local open_tab = api.nvim_win_get_tabpage(open.winid)
+  if not panel.window(open_tab) then vim.cmd "Leet console" end
+  wait_for("the testcase panel", function() return panel.window(open_tab) end)
   for _, case in ipairs {
     { "solution", open.winid, "/ A L c d f h l r t u w x z" },
     { "description", open.description.winid, "A L d f h t u w" },
-    { "testcases", open.console.testcase.winid, "A L d f h t u w" },
+    { "testcase panel", panel.window(open_tab), "A L d f h t u w" },
     { "menu", menu_win, "A L d f h t u w" },
   } do
     local name, win, groups = unpack(case)
@@ -703,7 +714,6 @@ local run, err = xpcall(function()
     ok(("which-key lists the groups of the %s"):format(name), popup() == groups, popup())
   end
   api.nvim_set_current_win(open.winid)
-  vim.cmd "Leet console"
 
   -------------------------------------------------------------------------------------------- leaving
   -- (a key taken out of the old Python 2 buffer behind keys.lua's back: taking its keys out fails, and the C++
