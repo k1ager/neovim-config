@@ -505,6 +505,45 @@ local run, err = xpcall(function()
   )
   ok("nothing private is in the panel then either", not leaked(vim.list_extend({ winbar() }, panel_lines())))
 
+  -- the end of the wait for a verdict (lua/user/leetcode/plugin.lua, listener_with_end), as the panel shows it
+  local keys = require "user.leetcode.keys"
+  local website = { copy = keys.lhs "yank", open = keys.lhs "open" }
+  judging(
+    "interpret",
+    { { state = "PENDING" }, { status_code = 10, state = "SUCCESS", submission_id = "runcode_1.23" } }
+  )
+  leet "run"
+  ok(
+    "a verdict leetcode.nvim cannot read ends the run, and the panel says so",
+    vim.deep_equal(vim.list_slice(panel_lines(), 1, 2), { "Run: failed", errors.verdict_unreadable(website) }),
+    vim.inspect(panel_lines())
+  )
+  ok("with the runner free for the next run", not Runner.running)
+  local verdict_max_s = plugin.VERDICT_MAX_S
+  plugin.VERDICT_MAX_S = 1
+  judging("submit", { { state = "PENDING" }, { state = "STARTED" } })
+  local checks_before, asked_at = #lc.of "check", vim.uv.hrtime()
+  firsts = leet "submit"
+  local waited = (vim.uv.hrtime() - asked_at) / 1e9
+  ok(
+    "a submission LeetCode names no verdict for ends after the limit, and the panel says where to look",
+    firsts[#firsts] == "Submission: failed"
+      and panel_lines()[2] == errors.no_verdict(1, website)
+      and waited >= 1
+      and waited < 4,
+    vim.inspect { firsts, panel_lines(), waited }
+  )
+  ok("with the runner free", not Runner.running)
+  local checks = #lc.of "check"
+  ok(
+    "LeetCode was asked twice in that second: it is left alone longer once it judges",
+    checks - checks_before == 2,
+    checks - checks_before
+  )
+  vim.wait(1500)
+  ok("and is asked no more afterwards", #lc.of "check" == checks, #lc.of "check" - checks)
+  plugin.VERDICT_MAX_S = verdict_max_s
+
   ----------------------------------------------------------------------------------------------- refusals
   --- `:Leet run` that must send nothing: whether nothing was sent, and what was told.
   local function refused_run()
@@ -780,7 +819,7 @@ local run, err = xpcall(function()
       vim.inspect { lines, shown }
     )
   end
-  local function normal(keys) vim.cmd.normal { args = { vim.keycode(keys) }, bang = true } end
+  local function normal(typed) vim.cmd.normal { args = { vim.keycode(typed) }, bang = true } end
   api.nvim_win_set_cursor(panel_win(), { 1, 0 })
   normal "dd"
   labels_right "dd"

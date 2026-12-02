@@ -1,7 +1,7 @@
 -- The only place that touches leetcode.nvim's internals: for the sign-in from the browser
 -- (lua/user/leetcode/init.lua) a :Leet subcommand, its cookie file, its check of a session with LeetCode, its menu
 -- and its signed-in state; buttons on its menu's pages; how it starts (always in a tab of its own) and the guards
--- on its requests and on the problems they fetch; where its menu, buffers, tabs and problems are and how it names
+-- on its requests, on the problems they fetch and on its wait for a verdict; where its menu, buffers, tabs and problems are and how it names
 -- solution files; its problem-list cache, opening a problem as its picker does, how its picker shows problems
 -- (icons, colours), a hook before it closes its problems as it is left, and a problem's console, which the
 -- testcase panel replaces (lua/user/leetcode/panel/). Each replaced function is checked as it is installed, and
@@ -20,6 +20,10 @@ M.UPDATE_TESTS = "leetcode leetcode_problem leetcode_exit leetcode_python leetco
 --- How long, in seconds, curl may take over a run, a submission or a check of their verdict before it gives up
 --- (exit 28), instead of leaving the runner busy for as long as a connection hangs.
 M.REQUEST_MAX_S = 30
+
+--- How long, in seconds, LeetCode is asked for the verdict of a run or submission it has taken. After that the
+--- wait ends as a failed request does, instead of leaving the runner busy for as long as LeetCode names none.
+M.VERDICT_MAX_S = 60
 
 -- leetcode.nvim caches the cookie file by its modification time in whole seconds (lua/leetcode/cache/cookie.lua,
 -- Cookie.get): a second store within the same second would leave the plugin sending the first cookie. Stores at
@@ -879,11 +883,48 @@ local function guarded_question(by_title_slug)
   end
 end
 
+-- How long LeetCode is left alone between two checks of a verdict, in milliseconds: until it has started to
+-- judge, and while it judges. (leetcode.nvim's own numbers for an account without Premium:
+-- lua/leetcode/api/interpreter.lua, listener. Its spelling of `state` there gives every account the first.)
+local CHECK_MS = { waiting = 450, judging = 900 }
+
+-- interpreter.listener with an end. It asks LeetCode for the verdict of the run or submission `id` until there
+-- is one, and tells `callback` as the plugin's does: a verdict; or nil and LeetCode's state; or nil, nil and an
+-- error. The plugin's own asks without end while LeetCode names no verdict, and raises on a verdict it cannot
+-- read (an accepted run without `compare_result`): both leave the runner busy, for every problem, until Neovim
+-- restarts. Here both end as an error, which frees the runner (lua/leetcode/runner/init.lua, callback), and
+-- nothing is asked after it.
+local function listener_with_end(interpreter, website)
+  return function(id, callback)
+    local give_up_at = vim.uv.hrtime() + M.VERDICT_MAX_S * 1e9
+    local function ask()
+      if vim.uv.hrtime() >= give_up_at then
+        return callback(nil, nil, { msg = errors.no_verdict(M.VERDICT_MAX_S, website) })
+      end
+      interpreter.check(id, function(item, err)
+        if err then return callback(nil, nil, err) end
+        if type(item) ~= "table" then return callback(nil, nil, { msg = errors.verdict_unreadable(website) }) end
+        if type(item.status_code) == "number" then
+          local read, verdict = pcall(interpreter.handle_item, interpreter, item)
+          if not read or type(verdict) ~= "table" then
+            return callback(nil, nil, { msg = errors.verdict_unreadable(website) })
+          end
+          return callback(verdict)
+        end
+        callback(nil, item.state)
+        vim.defer_fn(ask, item.state == "STARTED" and CHECK_MS.judging or CHECK_MS.waiting)
+      end)
+    end
+    ask()
+  end
+end
+
 local function install_guards(website)
   if guards_installed then return end
   local utils = require "leetcode.api.utils"
   local urls = require "leetcode.api.urls"
   local question = require "leetcode.api.question"
+  local interpreter = require "leetcode.api.interpreter"
   if type(utils.curl) ~= "function" or type(utils.handle_res) ~= "function" then
     changed "its requests no longer go through leetcode.api.utils (curl, handle_res)"
   end
@@ -893,18 +934,25 @@ local function install_guards(website)
   if type(question.by_title_slug) ~= "function" then
     changed "it no longer fetches a problem with leetcode.api.question.by_title_slug"
   end
+  for _, name in ipairs { "listener", "check", "handle_item" } do
+    if type(interpreter[name]) ~= "function" then
+      changed "it no longer waits for a verdict with leetcode.api.interpreter (listener, check, handle_item)"
+    end
+  end
   local judged = vim.tbl_map(endpoint_pattern, { urls.interpret, urls.submit, urls.check })
   utils.curl = guarded_curl(utils.curl, judged, endpoint_pattern(urls.submit))
   utils.handle_res = guarded_handle_res(utils.handle_res, website)
   -- (Question:mount calls it through the module's table: lua/leetcode-ui/question.lua)
   question.by_title_slug = guarded_question(question.by_title_slug)
+  -- (interpreter.run calls it through the module's table: lua/leetcode/api/interpreter.lua)
+  interpreter.listener = listener_with_end(interpreter, website)
   guards_installed = true
 end
 
 --- Guards leetcode.nvim's requests from its next start on: honest fixed texts for failed requests (errors.lua),
 --- no runner left busy by a request that failed before LeetCode answered, a time limit on runs, submissions and
---- their checks, no retried submission and no request retried while Neovim waits, and no problem opened whose
---- answer names it in a form that could run a command or write elsewhere. Once per Neovim, from
+--- their checks, an end to the wait for a verdict, no retried submission and no request retried while Neovim
+--- waits, and no problem opened whose answer names it in a form that could run a command or write elsewhere. Once per Neovim, from
 --- lua/plugins/leetcode.lua: later calls do nothing.
 ---@param website user.leetcode.Website what the texts name for finishing on the website
 function M.guard_requests(website)

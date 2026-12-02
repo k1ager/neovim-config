@@ -102,6 +102,26 @@ function M.unreadable(status, website)
   )
 end
 
+--- The text for a run or submission LeetCode took and named no verdict for within `seconds`.
+---@param seconds integer
+---@param website user.leetcode.Website
+---@return string
+function M.no_verdict(seconds, website)
+  return ("LeetCode gave no verdict within %d seconds, and is no longer asked for it. A submission may still be judged: %s opens the problem, whose Submissions show it."):format(
+    seconds,
+    website.open
+  )
+end
+
+--- The text for a verdict leetcode.nvim could not read.
+---@param website user.leetcode.Website
+---@return string
+function M.verdict_unreadable(website)
+  return ("LeetCode's verdict was not what leetcode.nvim expects. A submission is recorded all the same: %s opens the problem, whose Submissions show it."):format(
+    website.open
+  )
+end
+
 --- The text for curl's failure with exit code `exit`.
 ---@param exit integer?
 ---@return string
