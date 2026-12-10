@@ -949,9 +949,21 @@ do
     cc.open = real
     return fine, err
   end
+  local with_opencode = { provider = "opencode", models = { opencode = "runner/model" } }
   local file = vim.api.nvim_get_current_buf()
   local count_before = #vim.api.nvim_list_wins()
-  local fine, err = chosen { provider = "claude", route = "login" }
+  notes = {}
+  local fine, err = chosen { provider = "opencode" }
+  ok(
+    "with nothing a chat could start with (OpenCode, and no model chosen), no chat is made and the note says why",
+    fine
+      and opens == 0
+      and #made_chats == 0
+      and #vim.api.nvim_list_wins() == count_before
+      and notes[#notes] == "The chat needs a model of OpenCode's (<Leader>As)",
+    err or vim.inspect(notes)
+  )
+  fine, err = chosen { provider = "claude", route = "login" }
   ok("with Claude through the login chosen, <Leader>AC is Claude Code", fine and opens == 1 and #made_chats == 0, err)
   fine, err = chosen { provider = "claude", route = "api" }
   ok(
@@ -964,15 +976,15 @@ do
       and #vim.api.nvim_list_wins() == count_before,
     err or vim.inspect(made_chats)
   )
-  fine, err = chosen { provider = "ollama" }
+  fine, err = chosen(with_opencode)
   ok(
     "again, and the buffer that was there is back",
     fine and #made_chats == 1 and vim.api.nvim_get_current_buf() == file and hidden[1] and hidden[1].keep_window == true,
     err or vim.inspect(hidden)
   )
-  fine, err = chosen { provider = "ollama" }
+  fine, err = chosen(with_opencode)
   ok(
-    "with the local model, the same chat again, told which buffer it took the place of",
+    "with a model of OpenCode's, the same chat again, told which buffer it took the place of",
     fine and #made_chats == 1 and vim.api.nvim_get_current_buf() == chat_buf and chat.buffer_context.bufnr == file,
     err or vim.inspect(chat)
   )
@@ -982,7 +994,7 @@ do
   local other = vim.api.nvim_get_current_win()
   vim.api.nvim_win_set_buf(other, file)
   local chat_win = vim.fn.win_getid(vim.fn.winnr "h")
-  fine, err = chosen { provider = "ollama" }
+  fine, err = chosen(with_opencode)
   ok(
     "a chat that is in another window is gone to, not hidden",
     fine and vim.api.nvim_get_current_win() == chat_win and vim.api.nvim_win_get_buf(other) == file and #hidden == 1,
@@ -991,12 +1003,12 @@ do
   vim.api.nvim_win_close(other, true)
 
   -- shown over a buffer that is gone when it is hidden again
-  fine, err = chosen { provider = "ollama" } -- (hide)
+  fine, err = chosen(with_opencode) -- (hide)
   local gone = vim.api.nvim_create_buf(false, true)
   vim.bo[gone].bufhidden = "wipe"
   vim.api.nvim_win_set_buf(0, gone)
-  fine, err = chosen { provider = "ollama" } -- (show, over `gone`, which is wiped by it: no buffer before this one)
-  fine, err = chosen { provider = "ollama" } -- (hide)
+  fine, err = chosen(with_opencode) -- (show, over `gone`, which is wiped by it: no buffer before this one)
+  fine, err = chosen(with_opencode) -- (hide)
   ok(
     "hidden with no buffer to go back to, the window has an empty one",
     fine
@@ -1018,7 +1030,7 @@ do
   ui.window_opts = nil
   vim.api.nvim_win_set_buf(0, chat_buf)
   hidden = {}
-  fine, err = chosen { provider = "ollama" }
+  fine, err = chosen(with_opencode)
   ok(
     "a chat in a split of its own is hidden as CodeCompanion does it",
     fine and #hidden == 1 and hidden[1].keep_window == nil,
@@ -1031,21 +1043,21 @@ do
   local kept = vim.api.nvim_get_current_win()
   vim.wo[kept].winfixbuf = true
   chat, chat_fails = nil, true
-  fine, err = chosen { provider = "ollama" }
+  fine, err = chosen(with_opencode)
   ok(
     "a window made for a chat that CodeCompanion does not open is closed again",
     fine and #vim.api.nvim_list_wins() == 1 and vim.api.nvim_get_current_win() == kept,
     err or #vim.api.nvim_list_wins()
   )
   chat_fails = "raises"
-  fine, err = chosen { provider = "ollama" }
+  fine, err = chosen(with_opencode)
   ok(
     "also when opening it fails with an error, which is passed on",
     not fine and has(err, "no chat today") and #vim.api.nvim_list_wins() == 1,
     vim.inspect { fine, err, #vim.api.nvim_list_wins() }
   )
   chat_fails = nil
-  fine, err = chosen { provider = "ollama" }
+  fine, err = chosen(with_opencode)
   ok(
     "and one a chat opens in stays",
     fine and #vim.api.nvim_list_wins() == 2 and vim.api.nvim_get_current_buf() == chat_buf,

@@ -1,4 +1,4 @@
--- The providers besides Ollama and Claude. Each takes an API key and speaks OpenAI's chat-completions protocol:
+-- The providers besides OpenCode and Claude. Each takes an API key and speaks OpenAI's chat-completions protocol:
 -- lua/user/ai/openai.lua sends the AI actions to `url`, the CodeCompanion adapter named in `chat` runs the
 -- chat. <Leader>As, "Set up provider...", checks a key with the provider and stores it in the system keyring.
 -- To add one: an entry here and its name in M.order; its adapter in plugins/codecompanion.lua, with the
@@ -12,7 +12,8 @@ local M = {}
 M.order = { "openai", "gemini", "openrouter" }
 
 -- name        as shown
--- notice      where code goes, said when the provider is switched to
+-- notice      what the provider does with what it is sent that its name does not say (optional), said when
+--             it is switched to
 -- env         the variables a key is taken from, in this order, before the keyring
 -- account     the key's entry in the keyring (service nvim-ai)
 -- url         the API, up to and without /chat/completions
@@ -26,7 +27,6 @@ M.order = { "openai", "gemini", "openrouter" }
 M.list = {
   openai = {
     name = "OpenAI",
-    notice = "Code you run them on is sent to OpenAI.",
     env = { "OPENAI_API_KEY" },
     account = "openai-api-key",
     url = "https://api.openai.com/v1",
@@ -42,8 +42,8 @@ M.list = {
   },
   gemini = {
     name = "Gemini",
-    notice = "Code you run them on is sent to Google. With a key that has no billing set up, Google uses it to "
-      .. "improve its products and people there may read it.",
+    notice = "With a key that has no billing set up, Google uses what it is sent to improve its products and "
+      .. "people there may read it.",
     env = { "GEMINI_API_KEY", "GOOGLE_API_KEY" },
     account = "gemini-api-key",
     url = "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -64,8 +64,6 @@ M.list = {
   },
   openrouter = {
     name = "OpenRouter",
-    notice = "Code you run them on is sent to OpenRouter and to the provider it routes the request to; each has "
-      .. "its own rules for what it keeps.",
     env = { "OPENROUTER_API_KEY" },
     account = "openrouter-api-key",
     url = "https://openrouter.ai/api/v1",

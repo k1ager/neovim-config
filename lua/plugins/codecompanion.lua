@@ -1,12 +1,11 @@
 -- CodeCompanion (imported from AstroCommunity in community.lua): the chat <Leader>AC opens for every AI but
 -- Claude through the Claude Code login, which gets Claude Code itself (lua/user/ai/chat.lua, `open_chat`). The
 -- other <Leader>A actions talk to the provider directly, without CodeCompanion (lua/user/ai/).
--- The chat uses the AI chosen with <Leader>As: Claude, another provider's model (lua/user/ai/providers.lua), or
--- by default the local model (`model` and `context` in lua/user/ai/ollama.lua), which <Leader>AR uses too, so
--- one copy is in memory. Measured on the 4GB GPU next to the desktop: ~70% of it on the GPU, 7 tokens/s (a 7b
--- model: a third, half the speed); 8k of context is a ~600 line file and leaves most layers on the GPU.
+-- The chat uses the AI chosen with <Leader>As: a model of OpenCode's (through `opencode acp`), Claude, or
+-- another provider's model (lua/user/ai/providers.lua).
 -- The chat's tools are sandboxed by lua/user/ai/sandbox/ (docs/ai-sandbox.md); when that cannot be put in
--- place the chat starts without tools (`locked_down` below).
+-- place the chat starts without tools (`locked_down` below). Claude Code and OpenCode run tools of their own,
+-- under their own rules: OpenCode's chat has none unless <Leader>AS gives it OpenCode's agent.
 
 -- The server-side tools of CodeCompanion's adapters, switched off in the options below and in `locked_down()`.
 -- They run at the provider: past the sandbox and without asking, and the web tools among them would take the
@@ -37,26 +36,13 @@ local function no_server_tools(name)
   return tools
 end
 
---- The local chat's adapter: the model and context size of lua/user/ai/ollama.lua. The literals are copies
---- on purpose, for when that does not load (see `locked_down`).
-local function ollama_adapter()
-  local loaded, ollama = pcall(require, "user.ai.ollama")
-  return require("codecompanion.adapters").extend("ollama", {
-    schema = {
-      model = { default = loaded and ollama.model or "qwen3:4b-instruct" },
-      -- Ollama lists the model as able to think, so CodeCompanion would turn thinking on
-      think = { default = false },
-      num_ctx = { default = loaded and ollama.context or 8192 },
-      temperature = { default = 0.2 }, -- focused answers for code review
-      keep_alive = { default = "5m" }, -- give the VRAM back to the completion model when idle
-    },
-  })
-end
+-- An agent that reads and writes files itself, under its own rules, is not offered the editor's file access:
+-- its requests would bypass those rules, unchecked.
+local own_files = { clientCapabilities = { fs = { readTextFile = false, writeTextFile = false } } }
 
 -- For the Claude Code chat, whatever else is set: Claude Code reads ~/.claude/CLAUDE.md and the project's
--- CLAUDE.md files by itself, which is not for the editor's chat (see `rules` below). And it reads and writes
--- files itself, under ~/.claude/settings.json (sandbox, Read() deny rules): offering it the editor's file
--- access would let those requests bypass both, unchecked.
+-- CLAUDE.md files by itself, which is not for the editor's chat (see `rules` below), and its files are under
+-- ~/.claude/settings.json (sandbox, Read() deny rules).
 -- It does not get the other providers' API keys either, where they are in the environment: for the process
 -- it runs in they are empty. (An empty value has to come from a function: CodeCompanion looks a string up.)
 local function empty() return "" end
@@ -68,13 +54,46 @@ local claude_code = {
     GOOGLE_API_KEY = empty,
     OPENROUTER_API_KEY = empty,
   },
-  parameters = { clientCapabilities = { fs = { readTextFile = false, writeTextFile = false } } },
+  parameters = own_files,
 }
 
+--- OpenCode's chat (`opencode acp`). What it is started with is put together when a chat starts, so that it
+--- follows <Leader>As and <Leader>AS: the model, and the agent `agent()` names (`agents` in
+--- lua/user/ai/opencode.lua). Without a model that OpenCode lists no chat starts: OpenCode would answer with
+--- another one, and not say so. The API keys in the environment stay: OpenCode's providers can be connected
+--- with them.
+local function opencode_adapter(agent)
+  local function start(self)
+    local opencode = require "user.ai.opencode"
+    local model = require("user.ai").model_id "opencode"
+    if not model then error("no model of OpenCode's is chosen (<Leader>As)", 0) end
+    local listed, why = opencode.has_model(model)
+    if not listed then error(why, 0) end
+    self.env_replaced = vim.tbl_extend("force", self.env_replaced or {}, opencode.chat_env(model, agent()))
+  end
+  return function()
+    return require("codecompanion.adapters").extend("opencode", {
+      parameters = own_files,
+      handlers = {
+        lifecycle = {
+          setup = function(self)
+            local started, why = pcall(start, self)
+            if not started then
+              vim.notify("No OpenCode chat: " .. tostring(why), vim.log.levels.ERROR, { title = "AI provider" })
+            end
+            return started
+          end,
+        },
+      },
+    })
+  end
+end
+
 -- What the chat is left with when its sandbox cannot be put in place (lua/user/ai/sandbox/ does not load, a
--- CodeCompanion update took away what it wraps, or the options below fail): no tools, no rules files, the local
--- model, and <Leader>As leaves it there (`vim.g.ai_chat_locked`). Spelled out here, with nothing from
--- lua/user/ that is not asked for under pcall or only when it is used, so that it holds whatever else is broken.
+-- CodeCompanion update took away what it wraps, or the options below fail): no tools, no rules files, OpenCode
+-- with its agent without tools, and <Leader>As leaves it there (`vim.g.ai_chat_locked`). Spelled out here, with
+-- nothing from lua/user/ that is not asked for under pcall or only when it is used, so that it holds whatever
+-- else is broken: a chat that cannot be given that agent does not start.
 local function locked_down()
   local tools = {}
   for _, name in ipairs {
@@ -103,8 +122,8 @@ local function locked_down()
     end
   end)
   -- their server-side tools are not the chat's tools: switching those off does not reach them. (The chat
-  -- starts with the local model, but its adapter can be changed from inside a chat.)
-  local adapters = { ollama = ollama_adapter }
+  -- starts with OpenCode, but its adapter can be changed from inside a chat.)
+  local adapters = {}
   for name in pairs(server_tools) do
     adapters[name] = function()
       return require("codecompanion.adapters").extend(
@@ -128,14 +147,15 @@ local function locked_down()
   end
   return {
     interactions = {
-      chat = { adapter = "ollama", tools = tools },
-      inline = { adapter = "ollama" },
+      chat = { adapter = "opencode", tools = tools },
+      inline = { adapter = "opencode" },
       code_review = { enabled = false },
     },
     adapters = {
       http = adapters,
       acp = {
         claude_code = function() return require("codecompanion.adapters").extend("claude_code", claude_code) end,
+        opencode = opencode_adapter(function() return "lean" end),
       },
     },
     rules = { opts = { chat = { enabled = false, autoload = {} }, inline = { autoload = {} }, show_presets = false } },
@@ -160,15 +180,6 @@ return {
   -- require() already load it on demand
   event = function() return {} end,
   init = function()
-    vim.api.nvim_create_autocmd("User", {
-      pattern = "CodeCompanionRequestFinished",
-      group = vim.api.nvim_create_augroup("ollama_vram", { clear = true }),
-      desc = "Unload Ollama models pushed onto the CPU so they reload fully on the GPU",
-      callback = function(args)
-        local adapter = vim.tbl_get(args, "data", "adapter") or {}
-        if vim.startswith(adapter.name or "", "ollama") then require("user.ai.ollama").unload_spilled(adapter.model) end
-      end,
-    })
     vim.api.nvim_create_autocmd("User", {
       pattern = "CodeCompanionRequestFinished",
       group = vim.api.nvim_create_augroup("ai_request_headers", { clear = true }),
@@ -280,14 +291,14 @@ return {
               run_command = { opts = { safe_commands = { "pwd" } } },
             },
           },
-          inline = { adapter = "ollama" },
+          -- (`:CodeCompanion`, which no key runs: <Leader>Ai is lua/user/ai/inline.lua)
+          inline = { adapter = "opencode" },
           -- it runs `git add --all` and more outside the sandbox each time a chat is submitted, in whatever
           -- repository Neovim is in (<Leader>AR is this configuration's own review: lua/user/ai/review.lua)
           code_review = { enabled = false },
         },
         adapters = {
           http = {
-            ollama = ollama_adapter,
             -- Claude with an API key ($ANTHROPIC_API_KEY or the system keyring) and the model chosen in <Leader>As
             anthropic = function()
               local claude = require "user.ai.claude"
@@ -313,6 +324,7 @@ return {
             openrouter = provider_adapter "openrouter",
           },
           acp = {
+            opencode = opencode_adapter(function() return require("user.ai.settings").get "opencode_agent" end),
             -- Claude through the Claude Code login
             claude_code = function()
               local path = ai.bridge_path() or "claude-agent-acp"
@@ -331,8 +343,8 @@ return {
           },
         },
         -- Instructions that go along with every chat. CodeCompanion's own groups (~/.claude/CLAUDE.md, the
-        -- project's CLAUDE.md/AGENTS.md/.cursorrules/...) are written for agents with large contexts, fill the
-        -- local model's 8k before the conversation starts and can pull in any file they name: they are not
+        -- project's CLAUDE.md/AGENTS.md/.cursorrules/...) are written for agents with large contexts, fill a
+        -- context of 8k before the conversation starts and can pull in any file they name: they are not
         -- attached, and /rules does not offer them. A chat gets the group of the model it talks to
         -- (lua/user/ai/chat.lua, `rules_group`: asked for each new chat): ai-rules-local.md (keep it short) or
         -- ai-rules-cloud.md in ~/.config/nvim, and .nvim-ai.md in the project's root (the focused window's
@@ -340,18 +352,18 @@ return {
         -- approves: a repository can bring one along).
         rules = {
           editor_local = {
-            description = "Short instructions for the local model (ai-rules-local.md, .nvim-ai.md)",
+            description = "Short instructions for a model with a small context (ai-rules-local.md, .nvim-ai.md)",
             files = { ai.rules_files.editor_local, sandbox.project_rules },
           },
           editor_cloud = {
-            description = "Instructions for the providers' models (ai-rules-cloud.md, .nvim-ai.md)",
+            description = "Instructions for a model with a large context (ai-rules-cloud.md, .nvim-ai.md)",
             files = { ai.rules_files.editor_cloud, sandbox.project_rules },
           },
           opts = {
             -- (nothing when the sandbox cannot check the files it is about to send)
             chat = { autoload = function() return sandbox.rules_locked() and {} or ai.rules_group() end },
-            -- (the inline adapter is always the local model)
-            inline = { autoload = function() return sandbox.rules_locked() and {} or "editor_local" end },
+            -- (a group here goes to an HTTP adapter only, and the inline one is OpenCode's)
+            inline = { autoload = {} },
             show_presets = false,
           },
         },
@@ -369,7 +381,8 @@ return {
     vim.schedule(
       function()
         vim.notify(
-          "The AI chat is local, without tools and rules files: its sandbox is not in place.\n" .. tostring(result),
+          "The AI chat is on OpenCode, without tools and rules files: its sandbox is not in place.\n"
+            .. tostring(result),
           vim.log.levels.ERROR,
           { title = "AI sandbox" }
         )

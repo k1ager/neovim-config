@@ -1,10 +1,13 @@
--- <Leader>As: the windows that swap the AI and connect a provider. Claude is connected by a wizard (login,
--- chat bridge, API key), the others with a key that is checked with the provider.
+-- <Leader>As: the windows that swap the AI and connect a provider. Each provider has one row; one with more
+-- than one connection (Claude: the Claude Code login, an API key) opens them as a window of its own, and
+-- OpenCode opens the providers it has models of. Claude is connected by a wizard (login, chat bridge, API key),
+-- the providers of providers.lua with a key that is checked with the provider, and OpenCode's in OpenCode.
 local M = {}
 
 local chat = require "user.ai.chat"
 local claude = require "user.ai.claude"
 local keys = require "user.ai.keys"
+local opencode = require "user.ai.opencode"
 local providers = require "user.ai.providers"
 local state = require "user.ai.state"
 local windows = require "user.ai.windows"
@@ -14,9 +17,11 @@ local function notify(msg, level) vim.notify(msg, level or vim.log.levels.INFO, 
 ---------------------------------------------------------------------------------------------------- status
 
 --- What is set up: `on_status(found)` on the main loop. `found`: { cli, login, plan, bridge } for Claude Code,
---- `key` (there is an Anthropic API key), `keys` = { [provider] = where its key comes from }.
+--- `key` (there is an Anthropic API key), `keys` = { [provider] = where its key comes from }, `opencode` (the
+--- `opencode` command is installed).
 local function status(on_status)
   local found = {
+    opencode = vim.fn.executable "opencode" == 1,
     cli = vim.fn.executable "claude" == 1,
     login = false,
     bridge = chat.bridge_path() ~= nil,
@@ -82,21 +87,14 @@ local function wizard_key(found, on_done)
           found.key = false
           notify "The Anthropic API key is removed."
           local s = state.load()
-          if s.provider == "claude" and s.route == "api" then
-            if found.login then
-              switch("claude", "login", s.model)
-            else
-              switch "ollama"
-            end
-          end
+          if found.login and s.provider == "claude" and s.route == "api" then switch("claude", "login", s.model) end
         end
         on_done()
       end)
     end)
   end
-  local skip = found.login and "Skip: the Claude Code login is enough" or "Skip"
   ask("Anthropic API key (billed per token, separate from a subscription)", {
-    { skip, "skip" },
+    { "Skip", "skip" },
     {
       "Enter an API key" .. (keys.can_store() and " (stored in the system keyring)" or " (for this session)"),
       "enter",
@@ -113,7 +111,7 @@ local function wizard_bridge(found, on_done)
   if not found.login or found.bridge then return next_step() end
   ask("CodeCompanion chats need a bridge to use the Claude Code login (" .. chat.bridge .. ", a Mason package)", {
     { "Install it with Mason", "install" },
-    { "Skip: those chats stay local (<Leader>AC and the other AI actions do not need it)", "skip" },
+    { "Skip (<Leader>AC and the other AI actions do not need it)", "skip" },
   }, function(choice)
     if choice == "skip" then return next_step() end
     notify("Installing " .. chat.bridge .. "...")
@@ -192,7 +190,7 @@ function M.setup(on_done)
       if found.login then ready[#ready + 1] = "the Claude Code login" end
       if found.key then ready[#ready + 1] = "an API key" end
       if #ready == 0 then
-        notify("Claude is not set up: the AI actions stay as they are.", vim.log.levels.WARN)
+        notify("Claude is not set up.", vim.log.levels.WARN)
       else
         notify("Claude is set up with " .. table.concat(ready, " and ") .. ".")
       end
@@ -207,18 +205,24 @@ local routes = { login = "Claude Code login", api = "API key" }
 
 local function short(model) return (claude.models[model].name:gsub("^Claude ", "")) end
 
---- Where a key comes from, in words.
-local function describe(source)
-  if source == "keyring" then return "key in the system keyring" end
-  if source == "this session" then return "key for this session" end
-  return "key from " .. source
+--- Where a key is kept, in words.
+local function kept(source)
+  if source == "keyring" then return "in the system keyring" end
+  if source == "this session" then return "for this session" end
+  return "from " .. source
 end
 
---- Use `id` from now on ("ollama"; "claude" through `route` with `model`; a name in providers.list with the
---- model id `model`), and say where code goes from here on.
+local function describe(source) return "key " .. kept(source) end
+
+--- Use `id` from now on ("opencode" with `model`, an entry of opencode.models; "claude" through `route` with
+--- `model`; a name in providers.list with the model id `model`), and say what the AI actions use from here on.
 function switch(id, route, model)
-  if id == "ollama" then
-    state.save { provider = id }
+  if id == "opencode" then
+    state.save {
+      provider = id,
+      models = { [id] = model.id },
+      opencode = { name = model.name, provider = model.provider, context = model.context },
+    }
   elseif id == "claude" then
     state.save { provider = id, route = route, model = model }
   else
@@ -226,18 +230,11 @@ function switch(id, route, model)
   end
   local why = chat.apply_to_chat()
   local note = why and ("\nNote: " .. why) or ""
-  if id == "ollama" then
-    return notify(
-      ("AI actions use the local model (%s): nothing leaves this machine.%s"):format(
-        require("user.ai.ollama").model,
-        note
-      )
-    )
-  end
+  if id == "opencode" then return notify(("AI actions use %s.%s"):format(state.label(), note)) end
   if id == "claude" then
     local entry = claude.models[model]
     return notify(
-      ("AI actions use %s through %s. Code you run them on is sent to Anthropic.%s%s"):format(
+      ("AI actions use %s through %s.%s%s"):format(
         entry.name,
         route == "api" and "the API key (billed per token)" or "the Claude Code login",
         route == "api" and entry.api_note and ("\n" .. short(model) .. " is " .. entry.api_note .. ".") or "",
@@ -247,10 +244,10 @@ function switch(id, route, model)
   end
   local provider = providers.list[id]
   notify(
-    ("AI actions use %s with your %s API key (billed per token). %s%s"):format(
+    ("AI actions use %s (%s).%s%s"):format(
       providers.model_name(id, model),
       provider.name,
-      provider.notice,
+      provider.notice and ("\n" .. provider.notice) or "",
       note
     )
   )
@@ -289,6 +286,51 @@ local function claude_models(route, back)
   )
 end
 
+--- The Claude connection a choice of Claude would use: the one in use; otherwise the one chosen last, or the
+--- other one when only that is set up.
+local function claude_route(found)
+  local s = state.load()
+  local connected = { login = found.login, api = found.key }
+  if s.provider == "claude" or connected[s.route] then return s.route, connected[s.route] end
+  local other = s.route == "api" and "login" or "api"
+  if connected[other] then return other, true end
+  return s.route, false
+end
+
+--- Claude's connections, with what each is set up with: one that is opens its models, one that is not runs the
+--- setup. `back()` reopens the provider window; the cursor starts on `row`, or on `claude_route`.
+local function claude_connections(found, back, row)
+  local s = state.load()
+  local items = {
+    { route = "login", connected = found.login, detail = found.plan and (found.plan .. " plan") or "" },
+    {
+      route = "api",
+      connected = found.key,
+      detail = found.key and kept(select(2, keys.known_key "claude") or "this session") or "",
+    },
+  }
+  windows.choose(
+    items,
+    {
+      prompt = "Claude",
+      format_item = function(item)
+        local line = ("%s %-19s %s"):format(
+          s.provider == "claude" and s.route == item.route and "●" or " ",
+          routes[item.route],
+          item.connected and item.detail or "not connected"
+        )
+        return (line:gsub("%s+$", ""))
+      end,
+    },
+    row or (claude_route(found) == "api" and 2 or 1),
+    function(item, index)
+      if not item then return back() end
+      if not item.connected then return setup_claude() end
+      claude_models(item.route, function() claude_connections(found, back, index) end)
+    end
+  )
+end
+
 --- The models of `id` (a name in providers.list): the ones listed for it, the one typed in last, and "Other...".
 local function provider_models(id, back)
   local provider = providers.list[id]
@@ -308,7 +350,7 @@ local function provider_models(id, back)
     {
       prompt = provider.name .. " models",
       format_item = function(model)
-        if model.other then return "  Other...           type a model id" end
+        if model.other then return "  Other..." end
         return ("%s %-18s %s"):format(active and model.id == chosen and "●" or " ", model.name, model.note or "")
       end,
     },
@@ -327,6 +369,82 @@ local function provider_models(id, back)
       end)
     end
   )
+end
+
+--- A context of `tokens`, as a model's row names it: "8k context", "1M context"; nothing when it is not known.
+local function context_of(tokens)
+  if not tokens then return "" end
+  if tokens >= 1000000 then return ("%dM context"):format(math.floor(tokens / 1000000 + 0.5)) end
+  return ("%dk context"):format(math.floor(tokens / 1000 + 0.5))
+end
+
+--- `models` of one provider of OpenCode's (entries of opencode.models). `back()` reopens the window this one
+--- was opened from.
+local function opencode_models(provider, models, back)
+  local s = state.load()
+  local chosen = s.provider == "opencode" and s.models.opencode or nil
+  local row = 1
+  for i, model in ipairs(models) do
+    if model.id == s.models.opencode then row = i end
+  end
+  windows.choose(
+    models,
+    {
+      prompt = "OpenCode models · " .. provider,
+      format_item = function(model)
+        local line = ("%s %-34s %s"):format(model.id == chosen and "●" or " ", model.name, context_of(model.context))
+        return (line:gsub("%s+$", ""))
+      end,
+    },
+    row,
+    function(model)
+      if not model then return back() end
+      switch("opencode", nil, model)
+    end
+  )
+end
+
+--- OpenCode: the providers it has models of, each opening its models (their models at once when there is one
+--- provider). `back()` reopens the provider window.
+local function opencode_providers(back)
+  opencode.models(function(models, why)
+    if not models then return notify("OpenCode's models cannot be listed: " .. why, vim.log.levels.ERROR) end
+    if #models == 0 then return notify("OpenCode lists no models.", vim.log.levels.WARN) end
+    local names, by_provider = {}, {}
+    for _, model in ipairs(models) do
+      if not by_provider[model.provider] then
+        by_provider[model.provider] = {}
+        names[#names + 1] = model.provider
+      end
+      table.insert(by_provider[model.provider], model)
+    end
+    if #names == 1 then return opencode_models(names[1], models, back) end
+    local s = state.load()
+    local chosen = s.models.opencode and s.opencode.provider or nil
+    local function open(row)
+      windows.choose(
+        names,
+        {
+          prompt = "OpenCode",
+          format_item = function(name)
+            local count = #by_provider[name]
+            return ("%s %-19s %d model%s"):format(
+              s.provider == "opencode" and name == chosen and "●" or " ",
+              name,
+              count,
+              count == 1 and "" or "s"
+            )
+          end,
+        },
+        row,
+        function(name, index)
+          if not name then return back() end
+          opencode_models(name, by_provider[name], function() open(index) end)
+        end
+      )
+    end
+    open(vim.iter(ipairs(names)):find(function(_, name) return name == chosen end))
+  end)
 end
 
 --- Connect `id` (a name in providers.list), or change how it is connected. `found` is updated in place.
@@ -355,7 +473,6 @@ local function provider_setup(id, found, back)
       if removed then
         found.keys[id] = nil
         notify(("The %s key is removed."):format(provider.name))
-        if state.load().provider == id then switch "ollama" end
       end
       back()
     end)
@@ -389,36 +506,45 @@ local function setup_list(found, back, row)
   )
 end
 
---- <Leader>As: Local, the connections that are set up (`found`, from `status`), and the setup. The cursor
+--- <Leader>As: OpenCode, the providers that are set up (`found`, from `status`), and the setup. The cursor
 --- starts on `row`.
 function menu(found, row)
   local s = state.load()
   local items = {
     {
-      name = "Local",
-      detail = require("user.ai.ollama").model .. " · nothing leaves this machine",
-      provider = "ollama",
-      active = s.provider == "ollama",
+      name = "OpenCode",
+      detail = not found.opencode and "not installed" or state.opencode_model() or "no model chosen",
+      provider = "opencode",
+      active = s.provider == "opencode",
+      opens = found.opencode,
     },
   }
-  local function connection(item, connected)
-    item.active = s.provider == item.provider and (item.provider ~= "claude" or s.route == item.route)
-    -- the connection in use has a row even when it is gone, so that the ● is always somewhere
-    if not connected and not item.active then return end
+  --- The row of a provider that `has_connection`, or that is in use: that one has a row even when its
+  --- connection is gone, so that the ● is always somewhere. `connected`: what the row names can be used.
+  local function add(item, has_connection, connected)
+    item.active = s.provider == item.provider
+    if not has_connection and not item.active then return end
     item.connected = connected
-    if not connected then item.detail = item.detail .. " (not connected: select to set up)" end
+    if not connected then item.detail = item.detail .. " (not connected)" end
     items[#items + 1] = item
   end
-  for _, route in ipairs { "login", "api" } do
-    local item =
-      { name = "Claude", detail = short(s.model) .. " · " .. routes[route], provider = "claude", route = route }
-    connection(item, route == "login" and found.login or route == "api" and found.key)
-  end
+  local route, route_connected = claude_route(found)
+  add({
+    name = "Claude",
+    detail = short(s.model) .. " · " .. routes[route],
+    provider = "claude",
+    opens = true,
+  }, found.login or found.key, route_connected)
   for _, id in ipairs(providers.order) do
-    local detail = providers.model_name(id, state.model_id(id)) .. " · API key"
-    connection({ name = providers.list[id].name, detail = detail, provider = id }, found.keys[id] ~= nil)
+    local connected = found.keys[id] ~= nil
+    add({
+      name = providers.list[id].name,
+      detail = providers.model_name(id, state.model_id(id)),
+      provider = id,
+      opens = connected,
+    }, connected, connected)
   end
-  items[#items + 1] = { name = "Set up provider...", detail = "connect a provider, change a key", setup = true }
+  items[#items + 1] = { name = "Set up provider...", setup = true }
 
   local now = state.label()
   if s.provider == "claude" then now = now .. " · " .. routes[s.route] end
@@ -427,11 +553,12 @@ function menu(found, row)
     {
       prompt = "AI provider (now: " .. now .. ")",
       format_item = function(item)
+        if not item.detail then return "  " .. item.name end
         return ("%s %-19s %s%s"):format(
           item.active and "●" or " ",
           item.name,
           item.detail,
-          item.connected and "  ›" or ""
+          item.opens and "  ›" or ""
         )
       end,
     },
@@ -439,12 +566,12 @@ function menu(found, row)
     function(item, index)
       if not item then return end
       local function back() menu(found, index) end
-      if item.provider == "ollama" then return switch "ollama" end
-      if item.setup then return setup_list(found, back) end
-      if item.provider == "claude" then
-        if not item.connected then return setup_claude() end
-        return claude_models(item.route, back)
+      if item.provider == "opencode" then
+        if found.opencode then return opencode_providers(back) end
+        return notify "Install OpenCode (https://opencode.ai), then press <Leader>As."
       end
+      if item.setup then return setup_list(found, back) end
+      if item.provider == "claude" then return claude_connections(found, back) end
       if not item.connected then return provider_setup(item.provider, found, back) end
       provider_models(item.provider, back)
     end

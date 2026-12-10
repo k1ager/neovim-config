@@ -1,7 +1,9 @@
 -- What the AI actions share to send a request and to show its answer while it is being written:
 --   M.run        a command whose output is the answer as it grows (every backend runs on it)
 --   M.decode     JSON text as a table: a line of an answer, an error's body
---   M.post       a streaming request to an API that takes a key; M.get asks such an API a question
+--   M.transcript a conversation as one prompt, for a backend that takes a single one
+--   M.post       a streaming request to an API that takes a key; M.get asks such an API a question, and
+--                M.call sends it a request whose answer comes whole
 --   M.selection  the rows selected in visual mode, for an action that takes a selection
 --   M.region     lines of a buffer that are rewritten as the answer grows (one undo step in the end)
 --   M.float      a corner window showing the answer live, for answers that are not written into the buffer
@@ -74,6 +76,16 @@ function M.decode(text)
   if ok and type(data) == "table" then return data end
 end
 
+--- One prompt out of `messages` ({ role, content }, ...).
+function M.transcript(messages)
+  if #messages == 1 then return messages[1].content end
+  local parts = { "This is the conversation so far. Reply to the last message.", "" }
+  for _, message in ipairs(messages) do
+    vim.list_extend(parts, { ("<%s>"):format(message.role), message.content, ("</%s>"):format(message.role), "" })
+  end
+  return table.concat(parts, "\n")
+end
+
 ------------------------------------------------------------------------------------------- APIs with a key
 
 -- An `api` is what a provider's module says about its API: `name` (as error messages call it), `auth` (the
@@ -142,15 +154,22 @@ function M.post(api, url, key, body, event, on_text, on_done)
   end)
 end
 
---- GET `url` with `key`, giving up after `seconds`: `on_result(body)` when the answer is 200, else
---- `on_result(nil, message)`, on the main loop.
-function M.get(api, url, key, seconds, on_result)
-  local cmd = { "curl", "-s", "--max-time", tostring(seconds), "-w", "\n%{http_code}", "--config", "-", url }
-  vim.system(
+--- Run curl (`cmd`, with `-w "\n%{http_code}"`) on `url` with `key` and take the answer whole:
+--- `on_result(body)` when it is 200, else `on_result(nil, message)`, on the main loop and never after
+--- `cancel()` of the handle this returns. `cleanup()` runs when curl has ended, cancelled or not.
+local function whole(api, url, key, seconds, cmd, cleanup, on_result)
+  local cancelled = false
+  local started, job = pcall(
+    vim.system,
     cmd,
     { text = true, stdin = curl_config(api, key) },
     vim.schedule_wrap(function(res)
+      if cleanup then cleanup() end
+      if cancelled then return end
       local body, status = (res.stdout or ""):match "^(.*)\n(%d+)%s*$"
+      if res.code == 28 then
+        return on_result(nil, ("%s did not answer within %d seconds"):format(api.name, seconds))
+      end
       if res.code ~= 0 or not status then
         return on_result(nil, "could not reach " .. (url:match "^https?://([^/]+)" or url))
       end
@@ -158,6 +177,34 @@ function M.get(api, url, key, seconds, on_result)
       on_result(nil, without(key, api.error_message(M.decode(body)) or ("HTTP " .. status)))
     end)
   )
+  if not started then
+    if cleanup then cleanup() end
+    error(job, 0)
+  end
+  return {
+    cancel = function()
+      cancelled = true
+      job:kill "sigterm"
+    end,
+  }
+end
+
+--- GET `url` with `key`, giving up after `seconds`: `on_result(body)` when the answer is 200, else
+--- `on_result(nil, message)`, on the main loop.
+function M.get(api, url, key, seconds, on_result)
+  local cmd = { "curl", "-s", "--max-time", tostring(seconds), "-w", "\n%{http_code}", "--config", "-", url }
+  return whole(api, url, key, seconds, cmd, nil, on_result)
+end
+
+--- POST `body` (a table) to `url` with `key`, for an answer that comes whole: `on_result` as for M.get, and
+--- the handle's `cancel()` drops the request. Raises when the request cannot be started.
+function M.call(api, url, key, body, seconds, on_result)
+  -- stdin carries curl's options, so the request goes through a private temporary file
+  local file = vim.fn.tempname()
+  vim.fn.writefile({ vim.json.encode(body) }, file)
+  local cmd = { "curl", "-s", "--max-time", tostring(seconds), "-w", "\n%{http_code}", "--config", "-", url }
+  vim.list_extend(cmd, { "-d", "@" .. file })
+  return whole(api, url, key, seconds, cmd, function() vim.fn.delete(file) end, on_result)
 end
 
 ---------------------------------------------------------------------------------------------- showing it

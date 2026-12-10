@@ -16,37 +16,46 @@ function M.bridge_path()
   return vim.fn.executable(path) == 1 and path or nil
 end
 
---- The CodeCompanion adapter for the chat with the current choice, and why when it is not what was chosen.
+--- The chat of the current choice: its CodeCompanion adapter, what there is to say about it (nil: nothing), and
+--- whether a chat with it can start. The adapter is the choice's own also when it cannot: no other model stands
+--- in for one that is not set up.
 function M.chat_adapter()
   local s = state.load()
-  if s.provider == "ollama" then return "ollama" end
+  local set_up = "(<Leader>As, Set up provider)"
   local provider = providers.list[s.provider]
   if provider then
-    if keys.key(s.provider) then return provider.chat end
-    return "ollama", ("the chat stays local: no %s API key (<Leader>As, Set up provider)"):format(provider.name)
+    if keys.key(s.provider) then return provider.chat, nil, true end
+    return provider.chat, ("the chat needs a %s API key %s"):format(provider.name, set_up), false
   end
-  if s.route == "api" then
-    if keys.api_key() then return "anthropic" end
-    return "ollama", "the chat stays local: no Anthropic API key (<Leader>As, Set up provider)"
+  if s.provider == "claude" then
+    if s.route == "api" then
+      if keys.api_key() then return "anthropic", nil, true end
+      return "anthropic", "the chat needs an Anthropic API key " .. set_up, false
+    end
+    if M.bridge_path() then return "claude_code", nil, true end
+    -- (<Leader>AC is Claude Code itself with the login: only the other ways into a chat miss the bridge)
+    if keys.api_key() then
+      return "anthropic",
+        "CodeCompanion chats use the Anthropic API key, billed per token: the chat bridge is not installed " .. set_up,
+        true
+    end
+    return "claude_code",
+      "CodeCompanion chats (:CodeCompanionChat, a selection added with <Leader>Aa) need the chat bridge " .. set_up,
+      false
   end
-  if M.bridge_path() then return "claude_code" end
-  -- (<Leader>AC is Claude Code itself with the login: only the other ways into a chat miss the bridge)
-  local unbridged = "the chat bridge is not installed (<Leader>As, Set up provider)"
-  if keys.api_key() then
-    return "anthropic", "CodeCompanion chats use the Anthropic API key, billed per token: " .. unbridged
-  end
-  return "ollama",
-    "CodeCompanion chats (:CodeCompanionChat, a selection added with <Leader>Aa) stay local: " .. unbridged
+  if state.model_id "opencode" then return "opencode", nil, true end
+  return "opencode", "the chat needs a model of OpenCode's (<Leader>As)", false
 end
 
---- Tell CodeCompanion the adapter for the chats opened from now on. Returns why, when it is not the one chosen.
+--- Tell CodeCompanion the adapter for the chats opened from now on. Returns what there is to say about it,
+--- when there is something.
 function M.apply_to_chat()
   -- (plugins/codecompanion.lua, when the chat's sandbox could not be put in place: the chat then stays as it
-  -- was started, local and without tools)
-  if vim.g.ai_chat_locked then return "the chat stays local and without tools: its sandbox is not in place" end
-  local adapter, why = M.chat_adapter()
+  -- was started, on OpenCode and without tools)
+  if vim.g.ai_chat_locked then return "the chat stays on OpenCode, without tools: its sandbox is not in place" end
+  local adapter, note = M.chat_adapter()
   if package.loaded["codecompanion"] then require("codecompanion.config").interactions.chat.adapter = adapter end
-  return why
+  return note
 end
 
 --- The adapter a chat opened now gets: what CodeCompanion was told last (when it loaded, or by <Leader>As).
@@ -93,6 +102,12 @@ local function toggle_chat()
       if vim.api.nvim_win_get_buf(win) == chat.bufnr then return vim.api.nvim_set_current_win(win) end
     end
   end
+  if not chat and not vim.g.ai_chat_locked then
+    local _, why, starts = M.chat_adapter()
+    if not starts then
+      return vim.notify(why:sub(1, 1):upper() .. why:sub(2), vim.log.levels.ERROR, { title = "AI provider" })
+    end
+  end
   local win, created = require("user.ai.claude_code").window()
   local before = vim.api.nvim_win_get_buf(win)
   vim.api.nvim_set_current_win(win)
@@ -121,15 +136,17 @@ function M.open_chat()
   toggle_chat()
 end
 
--- The instructions that go along with every chat, in two optional files: the local model's 8k context only has
+-- The instructions that go along with every chat, in two optional files: a model with a small context only has
 -- room for a few lines. They are the rule groups of the same names in lua/plugins/codecompanion.lua.
 M.rules_files = {
   editor_local = vim.fn.stdpath "config" .. "/ai-rules-local.md",
   editor_cloud = vim.fn.stdpath "config" .. "/ai-rules-cloud.md",
 }
 
---- The rule group for a chat opened now: it follows the model the chat really talks to, so a chat that stays
---- local while a provider is chosen (no bridge, no key) gets the short local rules.
-function M.rules_group() return M.current_chat_adapter() == "ollama" and "editor_local" or "editor_cloud" end
+--- The rule group for a chat opened now: it follows the model the chat really talks to, so a model of
+--- OpenCode's with a small context gets the short rules.
+function M.rules_group()
+  return M.current_chat_adapter() == "opencode" and state.opencode_is_small() and "editor_local" or "editor_cloud"
+end
 
 return M

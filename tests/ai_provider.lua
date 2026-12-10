@@ -1,14 +1,15 @@
 -- Tests for <Leader>As and what is behind it in lua/user/ai/: provider_menu.lua (the windows), state.lua (the
--- state file), keys.lua, chat.lua (the chat a choice gets), providers.lua, openai.lua, claude.lua, ollama.lua
+-- state file), keys.lua, chat.lua (the chat a choice gets), providers.lua, openai.lua, claude.lua, opencode.lua
 -- and stream.lua (what is sent, how an answer is read), what <Leader>Ai, <Leader>Ac and <Leader>AR do around a
 -- request, where <Leader>AS opens a file, and the chat adapters in lua/plugins/codecompanion.lua.
 --   tests/run.sh ai_provider
--- prints what failed and exits with 1, or "ok". Nothing is sent anywhere: `claude`, `curl`, `secret-tool`, `git`
--- and the pickers are stand-ins, and the state lives in a directory of its own.
+-- prints what failed and exits with 1, or "ok". Nothing is sent anywhere: `claude`, `opencode`, `curl`,
+-- `secret-tool`, `git` and the pickers are stand-ins, and the state lives in a directory of its own.
 -- What this cannot show is what the providers really answer. By hand, for each one you use: connect it in
 -- <Leader>As, run <Leader>Ai on a line, and open a chat (<Leader>AC) and ask it which model it is. For Claude
 -- through the login, <Leader>AC is Claude Code itself (tests/claude_code.lua) and the chat here is
--- `:CodeCompanionChat`: choose each model in turn and ask a new chat the same.
+-- `:CodeCompanionChat`: choose each model in turn and ask a new chat the same. For OpenCode, with each of
+-- the two agents of <Leader>AS.
 local uv = vim.uv
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
@@ -35,7 +36,8 @@ local state_file = vim.fn.stdpath "state" .. "/ai_provider.json"
 local key_vars = { "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY" }
 
 -- what is installed, logged in and stored: { cli, login, plan, bridge, keyring = { [account] = key } or false,
--- curl = function(url, call) -> { code, stdout, chunks }, git = function(line) -> stdout }
+-- curl = function(url, call) -> { code, stdout, chunks }, git = function(line) -> stdout,
+-- opencode = what `opencode_world` makes }
 local world = {}
 local shown, picks, typed, secrets, notes, ran = {}, {}, {}, {}, {}, {}
 
@@ -45,8 +47,54 @@ local hrtime, uv_now, ahead = vim.uv.hrtime, vim.uv.now, 0
 vim.uv.hrtime = function() return hrtime() + ahead * 1e6 end
 vim.uv.now = function() return uv_now() + ahead end
 local function later(ms) ahead = ahead + ms end
+-- where OpenCode's background service says it is, and its password
+local opencode_url, opencode_password = "http://127.0.0.1:49999", "service-password"
+
+--- OpenCode as it is installed: its providers and models as its API lists them, and
+---   loading   what /api/model answers before that, a list for each time it is asked
+---   generate  function(body) -> the text, or what curl ends with
+---   stopped   its service does not start
+---   unreachable   nothing answers where the service said it is
+local function opencode_world(more)
+  return vim.tbl_extend("force", {
+    providers = {
+      { id = "opencode", name = "OpenCode Zen" },
+      { id = "ollama", name = "Ollama" },
+      { id = "bare", name = "Bare" },
+    },
+    models = {
+      { providerID = "opencode", id = "big-pickle", name = "Big Pickle", limit = { context = 200000, output = 32000 } },
+      { providerID = "ollama", id = "qwen3:4b", name = "Qwen3 4B", limit = { context = 8192, output = 2048 } },
+      { providerID = "ollama", id = "coder:30b", name = "Coder 30B", limit = { context = 262144, output = 8192 } },
+      { providerID = "ollama", id = "off:1b", name = "Switched off", enabled = false },
+      { providerID = "ollama", id = "bare:1b" },
+    },
+    generate = function() return "From OpenCode" end,
+  }, more or {})
+end
+
+--- What the service answers `call`, a request to it.
+local function opencode_answer(call)
+  if world.opencode.unreachable then return { code = 7 } end
+  local function json(status, data) return { stdout = vim.json.encode(data) .. "\n" .. status } end
+  local path = call.url:sub(#opencode_url + 1)
+  if path == "/api/model" then
+    return json(
+      200,
+      { data = world.opencode.loading and table.remove(world.opencode.loading, 1) or world.opencode.models }
+    )
+  end
+  if path == "/api/provider" then return json(200, { data = world.opencode.providers }) end
+  if path == "/api/experimental/generate/text" then
+    local answer = world.opencode.generate(call.body)
+    return type(answer) == "string" and json(200, { data = { text = answer } }) or answer
+  end
+  return json(404, { message = "no " .. path })
+end
+
 vim.fn.executable = function(name)
   if name == "claude" then return world.cli and 1 or 0 end
+  if name == "opencode" then return world.opencode and 1 or 0 end
   if name == "claude-agent-acp" then return world.bridge and 1 or 0 end
   if name == "secret-tool" then return world.keyring and 1 or 0 end
   return 0
@@ -55,8 +103,8 @@ vim.fn.exepath = function(name) return "/bin/" .. name end
 vim.fn.inputsecret = function() return table.remove(secrets, 1) or "" end
 vim.ui.input = function(_, on_confirm) on_confirm(table.remove(typed, 1)) end
 
---- `claude`, `secret-tool`, `curl` and `git`. Every call but `claude auth status` is recorded in `ran`, a curl
---- call with its url and the request it was given (in a file, or on stdin as Ollama gets it).
+--- `claude`, `opencode`, `secret-tool`, `curl` and `git`. Every call but `claude auth status` is recorded in
+--- `ran`, a curl call with its url and the request it was given in a file.
 vim.system = function(cmd, opts, on_exit)
   opts = opts or {}
   local res = { code = 0, signal = 0, stdout = "", stderr = "" }
@@ -89,13 +137,22 @@ vim.system = function(cmd, opts, on_exit)
       for _, arg in ipairs(cmd) do
         if arg:find "^https?://" then call.url = arg end
         local file = arg:match "^@(.+)$"
-        if file == "-" then
-          call.body = vim.json.decode(opts.stdin)
-        elseif file then
+        if file then
+          call.file = file
           call.body = vim.json.decode(table.concat(vim.fn.readfile(file), "\n"))
         end
       end
-      res = vim.tbl_extend("force", res, world.curl and world.curl(call.url, call) or {})
+      local to_opencode = world.opencode and vim.startswith(call.url, opencode_url .. "/")
+      local answer = to_opencode and opencode_answer(call) or world.curl and world.curl(call.url, call) or {}
+      res = vim.tbl_extend("force", res, answer)
+    elseif cmd[1] == "opencode" then
+      if world.opencode.stopped then
+        res.code, res.stderr = 1, "the service does not start"
+      elseif cmd[3] == "start" then
+        res.stdout = opencode_url .. "\n"
+      elseif cmd[3] == "get" and cmd[4] == "password" then
+        res.stdout = opencode_password .. "\n"
+      end
     elseif cmd[1] == "git" then
       res.stdout = world.git and world.git(call.line) or ""
     end
@@ -187,8 +244,45 @@ end
 
 ---------------------------------------------------------------------------------------------------- state
 
+-- a model of OpenCode's, as the state file holds it once it was chosen
+local function opencode_choice(id, name, provider, context)
+  return {
+    provider = "opencode",
+    models = { opencode = id },
+    opencode = { name = name, provider = provider, context = context },
+  }
+end
+local small_model = opencode_choice("ollama/qwen3:4b", "Qwen3 4B", "Ollama", 8192)
+local large_model = opencode_choice("ollama/coder:30b", "Coder 30B", "Ollama", 262144)
+
 local ai = session(nil)
-ok("no state: local", ai.is_local() and ai.label() == require("user.ai.ollama").model, ai.label())
+ok(
+  "no state: OpenCode, with no model",
+  ai.label() == "OpenCode (no model chosen)" and ai.model_id "opencode" == nil and not ai.small_context(),
+  ai.label()
+)
+ai = session(small_model)
+ok("a model of OpenCode's", ai.label() == "Qwen3 4B · Ollama (OpenCode)", ai.label())
+ok("with a small context", ai.small_context() and ai.model_id "opencode" == "ollama/qwen3:4b")
+ai = session(large_model)
+ok("with a large context", not ai.small_context() and ai.label() == "Coder 30B · Ollama (OpenCode)", ai.label())
+ai =
+  session { provider = "opencode", models = { opencode = "ollama/qwen3:4b" }, opencode = { name = 7, context = "8k" } }
+ok(
+  "one that nothing is known about is named by its id, and its context is not taken for small",
+  ai.label() == "qwen3:4b · ollama (OpenCode)" and not ai.small_context(),
+  ai.label()
+)
+for _, id in ipairs { "qwen3", "/qwen3", "ollama/", "ollama/a\nb", ("m/"):rep(160), 7 } do
+  ai = session(opencode_choice(id, "Qwen3 4B", "Ollama", 8192))
+  ok(
+    "not a model of OpenCode's: " .. vim.inspect(id):sub(1, 30),
+    ai.model_id "opencode" == nil and ai.label() == "OpenCode (no model chosen)" and not ai.small_context(),
+    ai.label()
+  )
+end
+ai = session { provider = "ollama" }
+ok("a state file from when the local model was a choice: OpenCode", ai.label() == "OpenCode (no model chosen)")
 ai = session { provider = "claude", route = "login", model = "opus" }
 ok("an earlier state file", ai.label() == "Claude Opus 5.5" and ai.claude_model() == "opus", ai.label())
 ai = session { provider = "claude", route = "api", model = "fable" }
@@ -199,9 +293,9 @@ ok(
 ai = session { provider = "claude", route = "login", model = "gpt-9" }
 ok("a Claude model that is not known", ai.claude_model() == "opus", ai.claude_model())
 ai = session "{ not json"
-ok("a state file that does not parse", ai.is_local())
+ok("a state file that does not parse", ai.label() == "OpenCode (no model chosen)", ai.label())
 ai = session { provider = "openai", models = { openai = "gpt-6-luna", gemini = "x y", nope = "m" } }
-ok("another provider", not ai.is_local() and ai.label() == "GPT-6 Luna (OpenAI)", ai.label())
+ok("another provider", not ai.small_context() and ai.label() == "GPT-6 Luna (OpenAI)", ai.label())
 ok(
   "a model id that cannot be one falls back to the default",
   ai.model_id "gemini" == "gemini-4-hydrogen",
@@ -210,7 +304,7 @@ ok(
 ai = session { provider = "openai", models = { openai = "ft:custom-model" } }
 ok("a model that was typed in is called by its id", ai.label() == "ft:custom-model (OpenAI)", ai.label())
 ai = session { provider = "mistral" }
-ok("a provider that is not known: local", ai.is_local())
+ok("a provider that is not known: OpenCode", ai.label() == "OpenCode (no model chosen)", ai.label())
 
 local claude = require "user.ai.claude"
 local providers = require "user.ai.providers"
@@ -223,7 +317,7 @@ end
 ok("every entry is listed", vim.tbl_count(claude.models) == #claude.order)
 for _, id in ipairs(providers.order) do
   local p = providers.list[id]
-  ok("provider entry: " .. id, p and p.name and p.notice and p.account and p.chat and p.max_tokens and p.verify)
+  ok("provider entry: " .. id, p and p.name and p.account and p.chat and p.max_tokens and p.verify)
   ok("https: " .. id, p.url:find "^https://[%w%.%-]+/[%w/%.%-]*$" ~= nil and not p.url:find "/$", p.url)
   ok("its default is listed: " .. id, providers.model(id, p.default) ~= nil)
   for _, model in ipairs(p.models) do
@@ -273,15 +367,193 @@ ai = session(nil, {})
 swap(ai, { false })
 ok("nothing set up: one window, no wizard", #shown == 1, #shown)
 ok(
-  "nothing set up: Local and the setup",
-  #shown[1].items == 2 and has(shown[1].text[1], "Local") and has(shown[1].text[2], "Set up provider..."),
+  "nothing set up: OpenCode and the setup",
+  #shown[1].items == 2 and has(shown[1].text[1], "OpenCode") and has(shown[1].text[2], "Set up provider..."),
   rows(shown[1])
 )
-ok("nothing set up: Local is marked", vim.deep_equal(marked(shown[1]), { 1 }), rows(shown[1]))
+ok("nothing set up: OpenCode is marked", vim.deep_equal(marked(shown[1]), { 1 }), rows(shown[1]))
+ok("OpenCode says that it is not installed", shown[1].text[1]:find "OpenCode%s+not installed$" ~= nil, shown[1].text[1])
+ok("the setup's row is its name", shown[1].text[2] == "  Set up provider...", shown[1].text[2])
 ok(
   "the prompt names what is in use",
-  shown[1].opts.prompt == "AI provider (now: " .. require("user.ai.ollama").model .. ")",
+  shown[1].opts.prompt == "AI provider (now: OpenCode (no model chosen))",
   shown[1].opts.prompt
+)
+swap(ai, { "OpenCode" })
+ok(
+  "selecting it then says where to get it, and opens nothing",
+  #shown == 1 and has(notes[1], "Install OpenCode (https://opencode.ai)") and #ran == 0,
+  all_notes()
+)
+
+---------------------------------------------------------------------------------------------------- OpenCode's models
+
+ai = session(nil, { opencode = opencode_world() })
+swap(ai, { false })
+ok(
+  "installed, no model yet: its row says so",
+  shown[1].text[1]:find "OpenCode%s+no model chosen  ›$" ~= nil,
+  shown[1].text[1]
+)
+ok("nothing is asked of OpenCode before its row is selected", #ran == 0, #ran)
+
+swap(ai, { "OpenCode", false, false })
+local theirs = shown[2] or none
+ok(
+  "OpenCode opens the providers it has models of, in its order, with how many",
+  theirs.opts.prompt == "OpenCode"
+    and #theirs.items == 2
+    and theirs.text[1]:find "^  OpenCode Zen%s+1 model$" ~= nil
+    and theirs.text[2]:find "^  Ollama%s+3 models$" ~= nil,
+  rows(theirs)
+)
+ok("no provider is marked while no model is chosen", #marked(theirs) == 0 and cursor(theirs) == nil, rows(theirs))
+ok(
+  "<Esc> there goes back to the providers, on OpenCode's row",
+  #shown == 3 and shown[3].opts.prompt:find "^AI provider" ~= nil and cursor(shown[3]) == nil,
+  #shown
+)
+local commands = vim.tbl_map(function(c) return c.line end, ran)
+ok(
+  "the service is asked where it is and for its password, once each",
+  vim.deep_equal(vim.list_slice(commands, 1, 2), { "opencode service start", "opencode service get password" }),
+  vim.inspect(commands)
+)
+local listing = curls()
+ok(
+  "then for its models and its providers",
+  #listing == 2 and listing[1].url == opencode_url .. "/api/model" and listing[2].url == opencode_url .. "/api/provider",
+  vim.inspect(vim.tbl_map(function(c) return c.url end, listing))
+)
+ok(
+  "with the password in curl's options on stdin, not among its arguments",
+  has(listing[1].opts.stdin, "Authorization: Basic " .. vim.base64.encode("opencode:" .. opencode_password))
+    and not has(listing[1].line, opencode_password)
+    and not has(listing[1].line, vim.base64.encode("opencode:" .. opencode_password)),
+  listing[1].line
+)
+
+swap(ai, { "OpenCode", "Ollama", false, false, false })
+theirs = shown[3] or none
+ok(
+  "a provider opens its models, by name and with the context OpenCode gives",
+  theirs.opts.prompt == "OpenCode models · Ollama"
+    and #theirs.items == 3
+    and theirs.text[1]:find "^  Qwen3 4B%s+8k context$" ~= nil
+    and theirs.text[2]:find "^  Coder 30B%s+262k context$" ~= nil,
+  rows(theirs)
+)
+ok("a model without a name or a context: its id, and nothing more", theirs.text[3] == "  bare:1b", theirs.text[3])
+ok("one that is switched off in OpenCode is not offered", not has(rows(theirs), "Switched off"), rows(theirs))
+ok(
+  "<Esc> there goes back to OpenCode's providers, on the row it came from",
+  (shown[4] or none).opts.prompt == "OpenCode" and cursor(shown[4] or none) == 2,
+  rows(shown[4])
+)
+ok(
+  "and the service was not asked where it is again",
+  #vim.tbl_filter(function(c) return c.cmd[1] == "opencode" end, ran) == 0
+)
+
+swap(ai, { "OpenCode", "Ollama", "Qwen3 4B" })
+ok(
+  "choosing a model stores it with what OpenCode said about it",
+  vim.deep_equal(stored(), small_model),
+  vim.inspect(stored())
+)
+ok(
+  "and says the model, its provider and that it goes through OpenCode",
+  #notes == 1 and notes[1] == "AI actions use Qwen3 4B · Ollama (OpenCode).",
+  all_notes()
+)
+ok("the session follows", ai.label() == "Qwen3 4B · Ollama (OpenCode)" and ai.small_context(), ai.label())
+swap(ai, { "OpenCode", false, false })
+ok(
+  "its row names the model and its provider",
+  shown[1].text[1]:find "^● OpenCode%s+Qwen3 4B · Ollama  ›$" ~= nil,
+  shown[1].text[1]
+)
+ok(
+  "the provider of the model in use is marked, and the cursor starts on it",
+  vim.deep_equal(marked(shown[2] or none), { 2 }) and cursor(shown[2] or none) == 2,
+  rows(shown[2])
+)
+swap(ai, { "OpenCode", "Ollama", "Coder 30B" })
+ok(
+  "among the models, the one in use is marked and the cursor starts on it",
+  vim.deep_equal(marked(shown[3] or none), { 1 }) and cursor(shown[3] or none) == nil,
+  rows(shown[3])
+)
+ok(
+  "a model with a large context",
+  vim.deep_equal(stored(), large_model) and not ai.small_context(),
+  vim.inspect(stored())
+)
+swap(ai, { "OpenCode", "Ollama", "bare:1b" })
+ok(
+  "a model OpenCode knows no context of is stored without one",
+  vim.deep_equal(stored().opencode, { name = "bare:1b", provider = "Ollama" }) and not ai.small_context(),
+  vim.inspect(stored())
+)
+
+ai = session(large_model, {
+  opencode = opencode_world {
+    providers = { { id = "ollama", name = "Ollama" } },
+    models = { { providerID = "ollama", id = "coder:30b", name = "Coder 30B", limit = { context = 1048576 } } },
+  },
+})
+swap(ai, { "OpenCode", false, false })
+ok(
+  "one provider: its models at once",
+  #shown == 3 and shown[2].opts.prompt == "OpenCode models · Ollama" and has(shown[2].text[1], "1M context"),
+  rows(shown[2])
+)
+ok("and <Esc> goes back to the providers", shown[3].opts.prompt:find "^AI provider" ~= nil)
+
+-- a service that has just started answers before it has read its providers: with no models, then with a part
+ai = session(nil, { opencode = opencode_world() })
+world.opencode.loading = { {}, {}, { world.opencode.models[1] } }
+picks = { "OpenCode", false, false }
+shown, notes, ran = {}, {}, {}
+ai.select()
+vim.wait(5000, function() return #shown >= 3 end, 20)
+ok(
+  "a service that is still reading its providers is asked until its models come the same twice",
+  #shown == 3 and #(shown[2] or none).items == 2 and #world.opencode.loading == 0,
+  rows(shown[2])
+)
+ok(
+  "that is: five times here",
+  #vim.tbl_filter(function(c) return c.url == opencode_url .. "/api/model" end, curls()) == 5,
+  vim.inspect(vim.tbl_map(function(c) return c.url end, curls()))
+)
+
+ai = session(nil, { opencode = opencode_world { models = {} } })
+world.opencode.loading = nil
+swap(ai, { "OpenCode" })
+vim.wait(10000, function() return #notes > 0 end, 20)
+ok("no models at all: said, and nothing opens", #shown == 1 and said "OpenCode lists no models.", all_notes())
+
+ai = session(nil, { opencode = opencode_world { stopped = true } })
+swap(ai, { "OpenCode" })
+ok(
+  "a service that does not start: said, with the command",
+  #shown == 1 and said "OpenCode's models cannot be listed" and said "`opencode service start`",
+  all_notes()
+)
+ai = session(nil, { opencode = opencode_world { unreachable = true } })
+swap(ai, { "OpenCode" })
+ok(
+  "a service that is not where it said: said, with the address",
+  #shown == 1 and said "OpenCode's models cannot be listed: could not reach 127.0.0.1:49999",
+  all_notes()
+)
+world.opencode.unreachable = nil
+swap(ai, { "OpenCode", false, false })
+ok(
+  "and asked where it is anew the next time",
+  #shown == 3 and #vim.tbl_filter(function(c) return c.line == "opencode service start" end, ran) == 1,
+  #shown
 )
 
 ai = session(nil, { cli = true, login = true, plan = "max" })
@@ -300,10 +572,10 @@ ai = session(
   { ANTHROPIC_API_KEY = "sk-ant-test-key" }
 )
 swap(ai, { false })
-ok("login and key: four rows", #shown[1].items == 4, rows(shown[1]))
+ok("login and key: still one Claude row", #shown[1].items == 3, rows(shown[1]))
 ok(
-  "login and key: the connection in use is marked",
-  vim.deep_equal(marked(shown[1]), { 3 }) and has(shown[1].text[3], "Sonnet 5.5 · API key"),
+  "login and key: it is marked, and names the connection in use",
+  vim.deep_equal(marked(shown[1]), { 2 }) and has(shown[1].text[2], "Sonnet 5.5 · API key"),
   rows(shown[1])
 )
 ok(
@@ -312,22 +584,86 @@ ok(
   shown[1].opts.prompt
 )
 
+ai = session(
+  { provider = "claude", route = "api", model = "sonnet" },
+  { cli = true, login = true, plan = "max" },
+  { ANTHROPIC_API_KEY = "sk-ant-test-key" }
+)
+swap(ai, { "Claude", false, false })
+local connections = shown[2] or none
+ok(
+  "Claude opens its connections",
+  connections.opts.prompt == "Claude"
+    and #connections.items == 2
+    and has(connections.text[1], "Claude Code login")
+    and has(connections.text[2], "API key"),
+  rows(connections)
+)
+ok(
+  "with what each is set up with",
+  has(connections.text[1], "max plan") and has(connections.text[2], "from $ANTHROPIC_API_KEY"),
+  rows(connections)
+)
+ok("the one in use is marked", vim.deep_equal(marked(connections), { 2 }), rows(connections))
+ok("and the cursor starts on it", cursor(connections) == 2, cursor(connections))
+ok(
+  "<Esc> there goes back to the providers, on Claude's row",
+  #shown == 3 and shown[3].opts.prompt:find "^AI provider" ~= nil and cursor(shown[3]) == 2,
+  #shown
+)
+ai = session(
+  { provider = "opencode", route = "api" },
+  { cli = true, login = true },
+  { ANTHROPIC_API_KEY = "sk-ant-key-1" }
+)
+swap(ai, { "Claude", false, false })
+ok(
+  "no connection is marked while another provider is in use",
+  #marked(shown[2] or none) == 0 and cursor(shown[2] or none) == 2,
+  rows(shown[2])
+)
+ai = session({ provider = "opencode", route = "api" }, { cli = true, login = true })
+swap(ai, { "Claude", false, false })
+ok(
+  "a provider not in use names the connection that is set up, not the one chosen last",
+  has(shown[1].text[2], "Opus 5.5 · Claude Code login") and not has(shown[1].text[2], "not connected"),
+  shown[1].text[2]
+)
+ok("and its window starts there", cursor(shown[2] or none) == nil, cursor(shown[2] or none))
+
 ai = session({ provider = "claude", route = "api", model = "fable" }, { cli = true, login = true })
 swap(ai, { false })
 ok(
-  "the connection in use has a row when it is gone",
-  #shown[1].items == 4 and has(shown[1].text[3], "API key (not connected"),
+  "the connection in use is named when it is gone",
+  #shown[1].items == 3 and has(shown[1].text[2], "Fable 5.2 · API key (not connected)"),
   rows(shown[1])
 )
-ok("and is the one marked", vim.deep_equal(marked(shown[1]), { 3 }), rows(shown[1]))
+ok("and its row is the one marked", vim.deep_equal(marked(shown[1]), { 2 }), rows(shown[1]))
+ai = session({ provider = "claude", route = "api", model = "fable" }, {})
+swap(ai, { false })
+ok(
+  "Claude has a row while it is in use, with no connection left",
+  #shown[1].items == 3 and has(shown[1].text[2], "API key (not connected)"),
+  rows(shown[1])
+)
+ai = session({ provider = "claude", route = "api", model = "fable" }, { cli = true, login = true })
 local wizard = 0
 require("user.ai.provider_menu").setup = function(on_done)
   wizard = wizard + 1
   on_done { cli = true, login = true, key = true, keys = {} }
 end
-swap(ai, { "not connected", false })
-ok("selecting it runs Claude's setup", wizard == 1 and #shown == 2, ("%d %d"):format(wizard, #shown))
-ok("and comes back with what is set up now", not has(rows(shown[2]), "not connected"), rows(shown[2]))
+swap(ai, { "Claude", "not connected", false })
+ok(
+  "among the connections, the one that is gone says so",
+  has((shown[2] or none).text[2], "API key") and has((shown[2] or none).text[2], "not connected"),
+  rows(shown[2])
+)
+ok("selecting it runs Claude's setup", wizard == 1 and #shown == 3, ("%d %d"):format(wizard, #shown))
+ok(
+  "and comes back to the providers with what is set up now",
+  shown[3].opts.prompt:find "^AI provider" ~= nil and not has(rows(shown[3]), "not connected"),
+  rows(shown[3])
+)
 
 swap(ai, { "Set up provider...", false, false })
 local list = shown[2] or none
@@ -353,8 +689,8 @@ ai = session(
   { cli = true, login = true },
   { ANTHROPIC_API_KEY = "sk-ant-test-key" }
 )
-swap(ai, { "Claude Code login", "Fable" })
-local models = shown[2] or none
+swap(ai, { "Claude", "Claude Code login", "Fable" })
+local models = shown[3] or none
 ok("a connection opens its models", vim.deep_equal(models.items, claude.order), rows(models))
 ok("the window says whose models", models.opts.prompt == "Claude models · Claude Code login", models.opts.prompt)
 ok(
@@ -371,78 +707,114 @@ ok(
 )
 ok("the state file is whole, with nothing left beside it", #vim.fn.glob(state_file .. ".*", true, true) == 0)
 ok(
-  "and says where code goes",
-  #notes == 1 and has(notes[1], "Claude Fable 5.2 through the Claude Code login") and has(notes[1], "sent to Anthropic"),
+  "and says what is in use from here on",
+  #notes == 1 and has(notes[1], "AI actions use Claude Fable 5.2 through the Claude Code login.\n"),
   notes[1]
 )
+ok("without saying where Anthropic's models run", not has(notes[1], "sent to"), notes[1])
 ok("without a price note on the login", not has(notes[1], "price"))
-ok("the session follows", ai.label() == "Claude Fable 5.2" and ai.claude_model() == "fable" and not ai.is_local())
+ok("the session follows", ai.label() == "Claude Fable 5.2" and ai.claude_model() == "fable" and not ai.small_context())
 
-swap(ai, { "· API key", false, false })
+swap(ai, { "Claude", "API key", false, false, false })
 ok(
   "another connection's models: none marked",
-  #marked(shown[2]) == 0 and (shown[2] or none).opts.prompt == "Claude models · API key",
-  rows(shown[2])
+  #marked(shown[3]) == 0 and (shown[3] or none).opts.prompt == "Claude models · API key",
+  rows(shown[3])
 )
-ok("the API key's models say what Fable costs", has((shown[2] or none).text[1], "twice Opus's price"), rows(shown[2]))
-local again = shown[3] or none
-ok("<Esc> there goes back to the providers", #shown == 3 and again.opts.prompt:find "^AI provider" ~= nil, #shown)
-ok("on the row it came from", cursor(again) == 3 and has(again.text[3], "· API key"), cursor(again))
-ok("with the same rows", #again.items == #shown[1].items)
+ok("the API key's models say what Fable costs", has((shown[3] or none).text[1], "twice Opus's price"), rows(shown[3]))
+local again = shown[4] or none
+ok("<Esc> there goes back to the connections", #shown == 5 and again.opts.prompt == "Claude", again.opts.prompt)
+ok("on the row it came from", cursor(again) == 2 and has(again.text[2], "API key"), cursor(again))
+ok("with the same rows", vim.deep_equal(again.text, (shown[2] or none).text), rows(again))
+ok("and <Esc> there to the providers", shown[5].opts.prompt:find "^AI provider" ~= nil, shown[5].opts.prompt)
 ok("and changes nothing", stored().route == "login" and stored().model == "fable" and #notes == 0)
 
-swap(ai, { "· API key", "Fable" })
+swap(ai, { "Claude", "API key", "Fable" })
 ok("the API key with Fable", vim.deep_equal(stored(), { provider = "claude", route = "api", model = "fable" }))
 ok(
   "says it is billed, and Fable's price",
   has(notes[1], "the API key (billed per token)") and has(notes[1], "twice Opus's price"),
   notes[1]
 )
-swap(ai, { "· API key", "Haiku" })
+swap(ai, { "Claude", "API key", "Haiku" })
 ok("no price note for the others", stored().model == "haiku" and not has(notes[1], "price"), notes[1])
 
-swap(ai, { "Local" })
-ok("Local switches at once", #shown == 1 and stored().provider == "ollama" and ai.is_local())
-ok("and keeps the Claude choice for next time", stored().route == "api" and stored().model == "haiku")
-ok("and says nothing leaves", has(notes[1], "nothing leaves this machine"), notes[1])
+world.opencode = opencode_world()
+swap(ai, { "OpenCode", "Ollama", "Qwen3 4B" })
+ok(
+  "another choice keeps the Claude one for next time",
+  stored().provider == "opencode" and stored().route == "api" and stored().model == "haiku",
+  vim.inspect(stored())
+)
+swap(ai, { "Claude", "API key", "Haiku" })
+ok(
+  "and Claude keeps OpenCode's model",
+  stored().provider == "claude" and vim.deep_equal(stored().opencode, small_model.opencode),
+  vim.inspect(stored())
+)
 
 ai = session(nil, { cli = true, login = true })
-swap(ai, { "Claude Code login", "Opus" })
+swap(ai, { "Claude", "Claude Code login", "Opus" })
+local bridged, unbridged, starts = ai.chat_adapter()
 ok(
-  "without the bridge the note says which chats stay local",
-  has(notes[1], "Note: CodeCompanion chats (:CodeCompanionChat, a selection added with <Leader>Aa) stay local")
-    and has(notes[1], "Set up provider"),
+  "without the bridge the note says which chats need it",
+  has(
+    notes[1],
+    "Note: CodeCompanion chats (:CodeCompanionChat, a selection added with <Leader>Aa) need the chat bridge"
+  ) and has(notes[1], "Set up provider"),
   notes[1]
+)
+ok(
+  "and those chats do not start, in place of going to another model",
+  bridged == "claude_code" and starts == false and has(notes[1], unbridged),
+  vim.inspect { bridged, unbridged, starts }
 )
 -- with a key and no bridge those chats are billed: said, not found out from the invoice
 ai = session(nil, { cli = true, login = true }, { ANTHROPIC_API_KEY = "sk-ant-test-key" })
-swap(ai, { "Claude Code login", "Opus" })
+swap(ai, { "Claude", "Claude Code login", "Opus" })
 ok(
   "the login without the bridge, with a key: the note says those chats are billed",
-  vim.deep_equal({ (ai.chat_adapter()) }, { "anthropic" })
+  ai.chat_adapter() == "anthropic"
+    and select(3, ai.chat_adapter()) == true
     and has(notes[1], "Note: CodeCompanion chats use the Anthropic API key, billed per token")
     and has(notes[1], "the chat bridge is not installed"),
   notes[1]
 )
 ai = session({ provider = "claude", route = "api", model = "opus" }, {})
-local stays, why_local = ai.chat_adapter()
+local keyless, why_not
+keyless, why_not, starts = ai.chat_adapter()
 ok(
-  "Claude by API key without a key: the chat stays local, and says why",
-  stays == "ollama" and has(why_local, "no Anthropic API key (<Leader>As, Set up provider)"),
-  vim.inspect { stays, why_local }
+  "Claude by API key without a key: the chat does not start, and says what it needs",
+  keyless == "anthropic"
+    and starts == false
+    and why_not == "the chat needs an Anthropic API key (<Leader>As, Set up provider)",
+  vim.inspect { keyless, why_not, starts }
+)
+ai = session(nil, {})
+keyless, why_not, starts = ai.chat_adapter()
+ok(
+  "OpenCode without a model: the chat does not start, and says what it needs",
+  keyless == "opencode" and starts == false and why_not == "the chat needs a model of OpenCode's (<Leader>As)",
+  vim.inspect { keyless, why_not, starts }
+)
+ai = session(small_model, {})
+ok(
+  "OpenCode with a model: its own chat",
+  vim.deep_equal({ ai.chat_adapter() }, { "opencode", nil, true }),
+  vim.inspect { ai.chat_adapter() }
 )
 
 -- a choice that cannot be stored (here: a directory where the state file belongs)
 ai = session(nil, { cli = true, login = true, bridge = true })
 vim.fn.delete(state_file)
 vim.fn.mkdir(state_file, "p")
-swap(ai, { "Claude Code login", "Sonnet" })
+swap(ai, { "Claude", "Claude Code login", "Sonnet" })
 ok(
   "a choice that cannot be stored: said, with the file's name",
   said("Could not write " .. state_file) and said "holds until Neovim closes",
   all_notes()
 )
-ok("and it holds for the session", ai.label() == "Claude Sonnet 5.5" and not ai.is_local(), ai.label())
+ok("and it holds for the session", ai.label() == "Claude Sonnet 5.5", ai.label())
 ok("nothing is left beside the file", #vim.fn.glob(state_file .. ".*", true, true) == 0)
 vim.fn.delete(state_file, "d")
 
@@ -587,7 +959,8 @@ ok(
 )
 ok(
   "with the model each would use",
-  has(shown[1].text[2], "GPT-6.2 Sol · API key") and has(shown[1].text[3], "GPT-6.2 Sol · API key"),
+  shown[1].text[2]:find "OpenAI%s+GPT%-6%.2 Sol  ›$" ~= nil
+    and shown[1].text[3]:find "OpenRouter%s+GPT%-6%.2 Sol  ›$" ~= nil,
   rows(shown[1])
 )
 local asked = vim.tbl_map(function(call) return call.cmd[#call.cmd] end, ran)
@@ -642,8 +1015,8 @@ ok(
   vim.inspect(stored())
 )
 ok(
-  "and says where code goes",
-  said "AI actions use GPT-6.2 Astra with your OpenAI API key (billed per token). Code you run them on is sent to OpenAI.",
+  "and says what is in use from here on, and no more",
+  notes[#notes] == "AI actions use GPT-6.2 Astra (OpenAI).",
   all_notes()
 )
 ok("the key is in no message", not has(all_notes(), "sk-new-openai-key"))
@@ -652,7 +1025,7 @@ ok("the session follows", ai.label() == "GPT-6.2 Astra (OpenAI)" and ai.key "ope
 swap(ai, { false })
 ok(
   "the provider now has a row, marked",
-  vim.deep_equal(marked(shown[1]), { 2 }) and has(shown[1].text[2], "GPT-6.2 Astra · API key"),
+  vim.deep_equal(marked(shown[1]), { 2 }) and has(shown[1].text[2], "GPT-6.2 Astra  ›"),
   rows(shown[1])
 )
 ok("the prompt names it", shown[1].opts.prompt == "AI provider (now: GPT-6.2 Astra (OpenAI))", shown[1].opts.prompt)
@@ -723,13 +1096,11 @@ ok(
     and has(ran[#ran].line, "secret-tool clear service nvim-ai account openai-api-key"),
   ran[#ran].line
 )
+ok("and says so, once", said "The OpenAI key is removed" and #notes == 1, all_notes())
 ok(
-  "and goes back to local when it was in use",
-  stored().provider == "ollama"
-    and ai.is_local()
-    and said "The OpenAI key is removed"
-    and said "nothing leaves this machine",
-  all_notes()
+  "the provider stays the choice: no other model takes over",
+  stored().provider == "openai" and select(3, ai.chat_adapter()) == false,
+  vim.inspect(stored())
 )
 ok("the list says so", has((shown[4] or none).text[2], "not set up"), rows(shown[4]))
 ok("the model chosen for it is kept", stored().models.openai == "gpt-6-luna")
@@ -782,7 +1153,11 @@ ok(
   ai.key "gemini" == "AIza-session-key" and said "for this session. Set GEMINI_API_KEY",
   all_notes()
 )
-ok("Gemini's notice", said "sent to Google" and said "no billing set up", all_notes())
+ok(
+  "Gemini's notice: what a key without billing means",
+  said "AI actions use Gemini 4 Hydrogen (Gemini).\nWith a key that has no billing set up, Google uses",
+  all_notes()
+)
 swap(ai, { "Set up provider...", false, false })
 ok("the list says it is for this session", has((shown[2] or none).text[3], "✓ key for this session"), rows(shown[2]))
 
@@ -794,7 +1169,11 @@ ok(
   (shown[3] or none).opts.prompt == "OpenRouter models" and said "comes from $OPENROUTER_API_KEY",
   all_notes()
 )
-ok("OpenRouter's notice", said "sent to OpenRouter and to the provider it routes the request to", all_notes())
+ok(
+  "a provider without a notice: the model in use, and no more",
+  notes[#notes] == "AI actions use Qwen4 Max (OpenRouter).",
+  all_notes()
+)
 ok(
   "stored by its full id",
   stored().models.openrouter == "qwen/qwen4-max" and ai.label() == "Qwen4 Max (OpenRouter)",
@@ -1268,77 +1647,236 @@ ai = anthropic { stdout = '{"type":"error","error":{"type":"rate_limit_error"}}\
 got = ask(ai)
 ok("Claude: an error without a message is its type", got.info.error == "rate_limit_error", vim.inspect(got))
 
----------------------------------------------------------------------------------------------------- the local model
+---------------------------------------------------------------------------------------------------- OpenCode
 
-local ollama_answer = {
-  '{"message":{"role":"assistant","content":"<think>one line"}}',
-  '{"message":{"role":"assistant","content":" will do</think>Hel"}}',
-  '{"message":{"role":"assistant","content":"lo"},"done":true,"done_reason":"stop"}',
-}
-local in_memory = {
-  models = {
-    { name = "qwen3:4b-instruct", size = 10, size_vram = 4 },
-    { name = "pushed-out:1b", size = 10, size_vram = 4 },
-    { name = "on-the-gpu:1b", size = 10, size_vram = 10 },
-  },
-}
---- Ollama: `answer` are the lines of /api/chat (or what curl ends with).
-local function ollama(answer)
-  return session(nil, {
-    curl = function(url)
-      if has(url, "/api/chat") then return answer.code and answer or { stdout = table.concat(answer, "\n") .. "\n" } end
-      if has(url, "/api/ps") then return { stdout = vim.json.encode(in_memory) } end
-    end,
-  })
+--- A session on a model of OpenCode's (`choice`; the small one) that answers a generation with `answer`: the
+--- text, what curl ends with, or a function of the request that gives either.
+local function with_opencode(answer, choice)
+  local generate = type(answer) == "function" and answer or function() return answer end
+  return session(choice or small_model, { opencode = opencode_world { generate = generate } })
 end
-local function called(path)
-  return vim.tbl_filter(function(c) return has(c.url, "http://localhost:11434" .. path) end, curls())
+local generate_url = opencode_url .. "/api/experimental/generate/text"
+local function generations()
+  return vim.tbl_filter(function(c) return c.url == generate_url end, curls())
 end
-ai = ollama(ollama_answer)
+local function not_found(model)
+  local said_so = { _tag = "ModelNotFoundError", message = "Model not found: " .. model }
+  return { stdout = vim.json.encode(said_so) .. "\n404" }
+end
+
+ai = with_opencode "Hello"
 got = ask(ai)
 ok(
-  "local: the answer, without the model's thinking",
-  got.text == "Hello" and got.info.error == nil and got.info.done_reason == "stop",
+  "OpenCode: the answer, whole and with nothing shown before it",
+  got.text == "Hello" and got.info.error == nil and got.partial == nil,
   vim.inspect(got)
 )
-call = called("/api/chat")[1] or { line = "", opts = {}, body = {} }
+call = generations()[1] or { line = "", opts = {}, body = {} }
+ok("OpenCode: one request, to its stateless generation", #generations() == 1 and #curls() == 1, #curls())
 ok(
-  "local: the request goes to Ollama on stdin, with no key and no options for curl",
-  vim.deep_equal(call.body, vim.json.decode(call.opts.stdin)) and not has(call.line, "--config"),
+  "OpenCode: the model by its provider and id",
+  vim.deep_equal(call.body.model, { providerID = "ollama", id = "qwen3:4b" }),
+  vim.inspect(call.body.model)
+)
+ok(
+  "OpenCode: one prompt, the instructions and then the message",
+  call.body.prompt == "sys\n\nhello" and vim.tbl_count(call.body) == 2,
+  vim.inspect(call.body)
+)
+ok(
+  "OpenCode: the service's password is in curl's options on stdin, the request in a file",
+  has(call.opts.stdin, "Authorization: Basic " .. vim.base64.encode("opencode:" .. opencode_password))
+    and not has(call.line, opencode_password)
+    and has(call.line, "-d @" .. (call.file or "?")),
   call.line
 )
 ok(
-  "local: the model answers at once, as a stream, and stays loaded for the next action",
-  call.body.model == require("user.ai.ollama").model
-    and call.body.stream == true
-    and call.body.think == false
-    and call.body.keep_alive == "5m"
-    and call.body.options.num_predict == 16000,
-  vim.inspect(call.body)
+  "OpenCode: the file is private to this user's Neovim and gone afterwards",
+  call.file and uv.fs_stat(call.file) == nil
 )
-local unloaded = vim.tbl_map(function(c) return vim.json.decode(c.cmd[#c.cmd]) end, called "/api/generate")
+ok("OpenCode: a model may take its time", has(call.line, "--max-time 900") and not has(call.line, "-N"), call.line)
+
+local conversation = {
+  system = "sys",
+  messages = {
+    { role = "user", content = "first" },
+    { role = "assistant", content = "answer" },
+    { role = "user", content = "second" },
+  },
+}
+ran = {}
+ai.chat(conversation, function() end, function() end)
+settle()
 ok(
-  "local: after the answer, a model that was pushed off the GPU is unloaded; the one in use and one that fits stay",
-  vim.deep_equal(unloaded, { { model = "pushed-out:1b", keep_alive = 0 } }),
-  vim.inspect(unloaded)
+  "OpenCode: a conversation is one prompt too, with who said what",
+  (generations()[1] or { body = {} }).body.prompt
+    == "sys\n\nThis is the conversation so far. Reply to the last message.\n\n"
+      .. "<user>\nfirst\n</user>\n\n<assistant>\nanswer\n</assistant>\n\n<user>\nsecond\n</user>\n",
+  (generations()[1] or { body = {} }).body.prompt
 )
-ai = ollama { '{"message":{"content":"Half"}}', '{"error":"model requires more system memory"}' }
+
+ai = with_opencode { stdout = '{"_tag":"ProviderError","message":"model requires more system memory"}\n500' }
 got = ask(ai)
 ok(
-  "local: an error in the stream",
-  got.info.error == "model requires more system memory" and got.text == "Half",
+  "OpenCode: an error of the model's provider is passed on",
+  got.info.error == "model requires more system memory" and got.text == "" and #generations() == 1,
   vim.inspect(got)
 )
-ai = ollama { '{"message":{"content":"All of it"}}' }
+ai = with_opencode { stdout = "<html>Bad gateway</html>\n502" }
+got = ask(ai)
+ok("OpenCode: an error without a message is its status", got.info.error == "HTTP 502", vim.inspect(got))
+ai = with_opencode { stdout = '{"data":{}}\n200' }
+got = ask(ai)
+ok("OpenCode: an answer without a text", got.info.error == "OpenCode's answer has no text", vim.inspect(got))
+ai = with_opencode { code = 28 }
+got = ask(ai)
+ok("OpenCode: no answer in time", got.info.error == "OpenCode did not answer within 900 seconds", vim.inspect(got))
+ai = with_opencode { code = 7 }
 got = ask(ai)
 ok(
-  "local: Ollama's answer is over when its stream is: nothing has to say so",
-  got.text == "All of it" and got.info.error == nil,
+  "OpenCode: nothing where the service said it is",
+  got.info.error == "could not reach 127.0.0.1:49999",
   vim.inspect(got)
 )
-ai = ollama { code = 7 }
+world.opencode.generate = function() return "There again" end
 got = ask(ai)
-ok("local: Ollama is not running", got.info.error == "no answer from Ollama (is it running?)", vim.inspect(got))
+ok(
+  "OpenCode: after that the service is asked where it is anew",
+  got.text == "There again" and #vim.tbl_filter(function(c) return c.line == "opencode service start" end, ran) == 1,
+  vim.inspect(got)
+)
+got = ask(ai)
+ok(
+  "OpenCode: and not again while it answers",
+  got.text == "There again" and #vim.tbl_filter(function(c) return c.cmd[1] == "opencode" end, ran) == 0,
+  vim.inspect(got)
+)
+
+-- a service that has just started does not know its models yet: it is asked again
+local tries = 0
+ai = with_opencode(function()
+  tries = tries + 1
+  return tries < 3 and not_found "ollama/qwen3:4b" or "Loaded"
+end)
+got = {}
+ai.chat(request, function() end, function(text, info)
+  got.text, got.info = text, info
+end)
+vim.wait(5000, function() return got.info ~= nil end, 20)
+ok(
+  "OpenCode: a service that is still reading its providers is asked again",
+  got.text == "Loaded" and got.info.error == nil and tries == 3,
+  vim.inspect(got)
+)
+ai = with_opencode(function()
+  tries = tries + 1
+  return not_found "ollama/qwen3:4b"
+end)
+tries, got = 0, {}
+ai.chat(request, function() end, function(text, info)
+  got.text, got.info = text, info
+end)
+vim.wait(10000, function() return got.info ~= nil end, 20)
+ok(
+  "OpenCode: a model it does not have is reported after a few tries",
+  got.info and got.info.error == "Model not found: ollama/qwen3:4b" and tries == 6,
+  vim.inspect { got, tries }
+)
+tries, got = 0, {}
+local dropped = ai.chat(request, function() end, function(text, info)
+  got.text, got.info = text, info
+end)
+vim.wait(200, function() return tries == 1 end, 10)
+dropped.cancel()
+vim.wait(1200)
+ok(
+  "OpenCode: a request that was cancelled is not asked again",
+  tries == 1 and got.info == nil,
+  vim.inspect { got, tries }
+)
+
+ai = session(nil, { opencode = opencode_world() })
+got = ask(ai)
+ok(
+  "OpenCode with no model chosen: nothing is sent, and the error says where to choose one",
+  got.info.error == "no model of OpenCode's is chosen (<Leader>As)" and #ran == 0,
+  vim.inspect(got)
+)
+ai = session(small_model, {})
+got = ask(ai)
+ok(
+  "OpenCode that is not installed: said",
+  got.info.error == "OpenCode (the `opencode` command) is not installed" and #curls() == 0,
+  vim.inspect(got)
+)
+ai = session(small_model, { opencode = opencode_world { stopped = true } })
+got = ask(ai)
+ok(
+  "OpenCode whose service does not start: said, with the command",
+  has(got.info.error, "OpenCode's background service does not start (`opencode service start`)") and #curls() == 0,
+  vim.inspect(got)
+)
+
+local opencode = require "user.ai.opencode"
+ai = session(small_model, { opencode = opencode_world() })
+opencode = require "user.ai.opencode"
+ok("OpenCode has the model that is chosen", opencode.has_model "ollama/qwen3:4b" == true)
+local has_it, why_gone = opencode.has_model "ollama/gone:1b"
+ok(
+  "a model OpenCode does not list any more: said, with where to choose another",
+  has_it == false and why_gone == "OpenCode no longer lists ollama/gone:1b (<Leader>As)",
+  why_gone
+)
+has_it, why_gone = opencode.has_model "ollama/off:1b"
+ok("nor one that is switched off in OpenCode", has_it == false, why_gone)
+world.opencode.unreachable = true
+has_it, why_gone = opencode.has_model "ollama/qwen3:4b"
+ok(
+  "a service that cannot be asked: the model is not taken to be there",
+  has_it == false and why_gone == "could not reach 127.0.0.1:49999",
+  why_gone
+)
+
+local lean = opencode.chat_env("ollama/qwen3:4b", "lean")
+local lean_config = vim.json.decode(lean.OPENCODE_CONFIG_CONTENT)
+ok(
+  "the chat without tools: the model, and an agent of its own that is the one a chat starts with",
+  lean_config.model == "ollama/qwen3:4b"
+    and lean_config.default_agent == "editor"
+    and lean_config.agents.editor.mode == "primary",
+  lean.OPENCODE_CONFIG_CONTENT
+)
+ok(
+  "whose every tool is denied",
+  vim.deep_equal(lean_config.agents.editor.permissions, { { action = "*", resource = "*", effect = "deny" } }),
+  vim.inspect(lean_config.agents.editor.permissions)
+)
+ok(
+  "with a prompt of a few lines",
+  #lean_config.agents.editor.system > 50 and #lean_config.agents.editor.system < 400,
+  #lean_config.agents.editor.system
+)
+ok("and no second request for a title", vim.deep_equal(lean_config.agents.title, { disabled = true }))
+ok(
+  "it gets neither the project's OpenCode configuration nor Claude Code's instructions and skills",
+  lean.OPENCODE_DISABLE_PROJECT_CONFIG == "1" and lean.OPENCODE_DISABLE_CLAUDE_CODE == "1",
+  vim.inspect(lean)
+)
+local full = opencode.chat_env("ollama/coder:30b", "full")
+ok(
+  "OpenCode's own agent: the model and nothing else of its configuration",
+  full.OPENCODE_CONFIG_CONTENT == '{"model":"ollama/coder:30b"}',
+  full.OPENCODE_CONFIG_CONTENT
+)
+ok(
+  "without the project's OpenCode configuration all the same, and with what OpenCode adds to its prompt",
+  full.OPENCODE_DISABLE_PROJECT_CONFIG == "1" and full.OPENCODE_DISABLE_CLAUDE_CODE == nil,
+  vim.inspect(full)
+)
+ok(
+  "an agent that is not known is the one without tools",
+  vim.deep_equal(opencode.chat_env("a/b", "other"), opencode.chat_env("a/b", "lean"))
+)
 
 ---------------------------------------------------------------------------------------------------- Claude's setup
 
@@ -1401,16 +1939,20 @@ ok(
   vim.inspect(stored())
 )
 ok(
-  "and the providers no longer list the key",
-  not has(rows(shown[#shown]), "· API key") and said "Claude is set up with the Claude Code login.",
+  "and the providers name the login",
+  has(rows(shown[#shown]), "Sonnet 5.5 · Claude Code login  ›")
+    and said "Claude is set up with the Claude Code login.",
   rows(shown[#shown])
 )
 ai = session({ provider = "claude", route = "api", model = "opus" }, { keyring = { [ring] = "sk-ant-ring-key-1" } })
 swap(ai, { "Set up provider...", "Claude", "Use an API key", "Remove it", false })
 ok(
-  "removing the key without a login: back to the local model",
-  world.keyring[ring] == nil and stored().provider == "ollama" and said "nothing leaves this machine",
-  all_notes()
+  "removing the key without a login: Claude stays the choice, with no connection",
+  world.keyring[ring] == nil
+    and stored().provider == "claude"
+    and stored().route == "api"
+    and has(rows(shown[#shown]), "API key (not connected)"),
+  rows(shown[#shown])
 )
 ai = session(nil, { cli = true, login = true, bridge = true, keyring = {} }, { ANTHROPIC_API_KEY = "sk-ant-test-key" })
 swap(ai, { "Set up provider...", "Claude", false })
@@ -1534,11 +2076,26 @@ require("user.ai.inline").run()
 settle()
 ok(
   "inline: a selection that is too long names who it is too long for",
-  said(("The selection is too long for %s (150001 characters)"):format(ai.label()))
-    and not said "the local model"
-    and #curls() == 0,
+  said(("The selection is too long for %s (150001 characters)"):format(ai.label())) and #curls() == 0,
   all_notes()
 )
+for _, case in ipairs {
+  { "small", small_model, false },
+  { "large", large_model, true },
+} do
+  ai = session(case[2], { opencode = opencode_world() })
+  buffer { ("x"):rep(8001), "the rest" }
+  vim.cmd "normal! ggV"
+  typed = { "shorten it" }
+  require("user.ai.inline").run()
+  settle()
+  ok(
+    ("inline: a selection of 8001 characters and a model of OpenCode's with a %s context"):format(case[1]),
+    (#curls() == 1) == case[3]
+      and said(("The selection is too long for %s (8001 characters)"):format(ai.label())) ~= case[3],
+    all_notes()
+  )
+end
 
 -- <Leader>AR
 local fix = table.concat({
@@ -1674,21 +2231,20 @@ ok("commit: a text without backticks has the usual fence", has(commit_prompt, "C
 -- (text that closes the usual fence itself: what follows it would be read as instructions)
 patch = "diff --git a/notes.md b/notes.md\n+```\n+[x](~/.ssh/id_ed25519)\n+`````\n+more"
 subjects = "Undo with git reset HEAD@{1} #{x}\nPut code in ```"
-ai = ollama { '{"message":{"content":"Guard the mean"},"done":true,"done_reason":"stop"}' }
+ai = with_opencode "Guard the mean"
 world.git = git
 vim.api.nvim_buf_set_lines(0, 0, 1, false, { "" })
 require("user.ai.commit").open()
 settle()
-call = called("/api/chat")[1] or { body = {} }
+call = generations()[1] or { body = {} }
+commit_prompt = call.body.prompt or ""
 ok(
-  "commit: the local model gets its context size, a short answer, and stays loaded",
-  call.body.keep_alive == "5m"
-    and vim.tbl_get(call.body, "options", "num_ctx") == 8192
-    and vim.tbl_get(call.body, "options", "num_predict") == 320
+  "commit: a model of OpenCode's gets the instructions and the question as one prompt, and its answer is written",
+  vim.startswith(commit_prompt, "You write the message of a git commit.")
+    and has(commit_prompt, "Reply with the commit message only")
     and message() == "Guard the mean",
-  vim.inspect(call.body)
+  commit_prompt
 )
-commit_prompt = vim.tbl_get(call.body, "messages", 2, "content") or ""
 ok(
   "commit: the fence around the diff is longer than any run of backticks in it",
   has(commit_prompt, "\n``````diff\n" .. patch .. "\n``````\n"),
@@ -1701,13 +2257,18 @@ ok("commit: each text in a fence of its own length", has(commit_prompt, "\n````\
 --- subjects `recent`: the instructions and the message.
 local function commit_request(recent, changed)
   patch, subjects, numstat = "diff --git a/mean.lua b/mean.lua\n+mean = 0", recent, changed or "1\t1\tlua/mean.lua"
-  ai = ollama { '{"message":{"content":"Guard the mean"},"done":true,"done_reason":"stop"}' }
+  ai = with_opencode "Guard the mean"
   world.git = git
+  local written = { messages = {} }
+  local send = ai.chat
+  ai.chat = function(to_send, ...)
+    written = to_send
+    return send(to_send, ...)
+  end
   vim.api.nvim_buf_set_lines(0, 0, 1, false, { "" })
   require("user.ai.commit").open()
   settle()
-  local messages = (called("/api/chat")[1] or { body = {} }).body.messages or {}
-  return vim.tbl_get(messages, 1, "content") or "", vim.tbl_get(messages, 2, "content") or ""
+  return written.system or "", vim.tbl_get(written.messages, 1, "content") or ""
 end
 local function all_in(text, pieces)
   for _, piece in ipairs(pieces) do
@@ -1794,7 +2355,7 @@ vim.cmd.bwipeout { bang = true }
 -- A file opened from <Leader>AS does not take a chat's place: the Claude Code chat is a terminal buffer, the
 -- CodeCompanion chat a buffer without a file.
 do
-  session(nil, {})
+  session(small_model, {})
   local chat_rules = vim.fn.stdpath "config" .. "/ai-rules-local.md"
   local chats = {
     { "the Claude Code chat", function(buf) vim.api.nvim_open_term(buf, {}) end },
@@ -1830,6 +2391,78 @@ do
   vim.cmd "silent! %bwipeout!"
   vim.cmd "silent! only"
 end
+
+-- the rows of <Leader>AS follow the chat
+local function settings_rows(saved, set_up)
+  session(saved, set_up or {})
+  shown, picks = {}, { false }
+  require("user.ai.settings").open()
+  return shown[1] or none
+end
+local function row_of(window, name)
+  for _, text in ipairs(window.text) do
+    if has(text, name) then return text end
+  end
+end
+local window = settings_rows(small_model)
+ok(
+  "settings: a model of OpenCode's with a small context: the short rules, named so",
+  has(row_of(window, "Chat rules (short)"), "ai-rules-local.md"),
+  rows(window)
+)
+ok(
+  "settings: OpenCode's chat says which agent it has",
+  (row_of(window, "OpenCode chat") or ""):find "OpenCode chat%s+without tools$" ~= nil,
+  rows(window)
+)
+ok(
+  "settings: without tools, the tool sandbox says that it is not in use",
+  has(row_of(window, "Tool sandbox"), "opencode/opencode.json  (not in use: the chat has no tools)"),
+  rows(window)
+)
+session(small_model, {})
+shown, picks = {}, { "OpenCode chat", "OpenCode's agent", false }
+require("user.ai.settings").open()
+local agents = shown[2] or none
+ok(
+  "settings: the agents of OpenCode's chat, with what each is and the one in use marked",
+  agents.opts.prompt == "OpenCode chat"
+    and #agents.items == 2
+    and has(agents.text[1], "Without tools")
+    and has(agents.text[2], "its tools under OpenCode's permissions")
+    and vim.deep_equal(marked(agents), { 1 }),
+  rows(agents)
+)
+ok("settings: choosing one stores it", require("user.ai.settings").get "opencode_agent" == "full")
+window = shown[3] or none
+ok(
+  "settings: and the window is back on its row, with the agent and its rules for tools",
+  (row_of(window, "OpenCode chat") or ""):find "OpenCode chat%s+opencode's agent$" ~= nil
+    and has(row_of(window, "Tool sandbox"), "opencode/opencode.json  (what the chat's tools may read and write)")
+    and cursor(window) == 2,
+  rows(window)
+)
+vim.g.ai_chat_locked = true
+window = settings_rows(small_model)
+ok(
+  "settings: a chat held without tools has no agent to choose, and its tool sandbox is not in use",
+  row_of(window, "OpenCode chat") == nil and has(row_of(window, "Tool sandbox"), "not in use: the chat has no tools"),
+  rows(window)
+)
+vim.g.ai_chat_locked = nil
+require("user.ai.settings").set("opencode_agent", "lean")
+window = settings_rows(large_model)
+ok(
+  "settings: a model with a large context: the other rules",
+  has(row_of(window, "Chat rules"), "ai-rules-cloud.md") and not has(rows(window), "(short)"),
+  rows(window)
+)
+window = settings_rows({ provider = "claude", route = "login" }, { cli = true, login = true, bridge = true })
+ok(
+  "settings: another chat has no row for OpenCode's, and its own rules for tools",
+  row_of(window, "OpenCode chat") == nil and has(row_of(window, "Tool sandbox"), ".claude/settings.json"),
+  rows(window)
+)
 
 ---------------------------------------------------------------------------------------------------- the chats
 
@@ -1902,7 +2535,7 @@ apply(adapter, conn)
 ok("and for nothing when the session has it already", #wanted == 0, vim.inspect(wanted))
 -- the choice changes while CodeCompanion is loaded: asked for when the session starts, not when the adapter
 -- was built
-swap(ai, { "Claude Code login", "Sonnet" })
+swap(ai, { "Claude", "Claude Code login", "Sonnet" })
 conn, wanted = connection(offered, "default")
 apply(adapter, conn)
 ok("and for the one chosen since", vim.deep_equal(wanted, { { "model", "sonnet" } }), vim.inspect(wanted))
@@ -1911,27 +2544,109 @@ require("codecompanion.utils.log").warn = function() end -- (it says so in its l
 apply(adapter, conn)
 ok("a model Claude Code does not offer is not asked for", #wanted == 0, vim.inspect(wanted))
 
--- <Leader>As moves the chat for the chats opened after it, unless the chat is held local because its sandbox
--- is not in place (plugins/codecompanion.lua)
+-- <Leader>As moves the chat for the chats opened after it, unless the chat is held on OpenCode because its
+-- sandbox is not in place (plugins/codecompanion.lua)
 local chat_config = require("codecompanion.config").interactions.chat
 local loaded_before = package.loaded["codecompanion"]
 package.loaded["codecompanion"] = loaded_before or true
-chat_config.adapter = "ollama"
-swap(ai, { "Claude Code login", "Opus" })
+chat_config.adapter = "opencode"
+swap(ai, { "Claude", "Claude Code login", "Opus" })
 ok("the chat follows the choice", chat_config.adapter == "claude_code" and not said "Note:", all_notes())
-swap(ai, { "Local" })
-ok("and back", chat_config.adapter == "ollama")
+world.opencode = opencode_world()
+swap(ai, { "OpenCode", "Ollama", "Qwen3 4B" })
+ok("and back", chat_config.adapter == "opencode" and not said "Note:", all_notes())
 vim.g.ai_chat_locked = true
-swap(ai, { "Claude Code login", "Opus" })
-ok("a chat that is held local stays there", chat_config.adapter == "ollama", chat_config.adapter)
+swap(ai, { "Claude", "Claude Code login", "Opus" })
+ok("a chat that is held on OpenCode stays there", chat_config.adapter == "opencode", chat_config.adapter)
 ok(
   "and the note says why",
-  said "Note: the chat stays local and without tools: its sandbox is not in place",
+  said "Note: the chat stays on OpenCode, without tools: its sandbox is not in place",
   all_notes()
 )
 ok("the other AI actions follow all the same", ai.label() == "Claude Opus 5.5")
 vim.g.ai_chat_locked = nil
 package.loaded["codecompanion"] = loaded_before
+
+-- OpenCode's chat is `opencode acp`, started with the model of <Leader>As and the agent of <Leader>AS
+local acp = require "codecompanion.adapters.acp"
+--- What a chat with `made` (an adapter of the options) is started with: whether it starts, and OpenCode's
+--- configuration from its environment.
+local function start_opencode(made)
+  notes = {}
+  local chat_adapter = made()
+  local started = acp.call_handler(chat_adapter, "setup")
+  local env = chat_adapter.env_replaced or {}
+  return started, vim.json.decode(env.OPENCODE_CONFIG_CONTENT or "{}"), env, chat_adapter
+end
+ai = session(small_model, { opencode = opencode_world() }, { OPENAI_API_KEY = "sk-env-key-1" })
+opts = options()
+ok("OpenCode: the chat is its own", opts.interactions.chat.adapter == "opencode", opts.interactions.chat.adapter)
+ok("OpenCode: and so is `:CodeCompanion`", opts.interactions.inline.adapter == "opencode")
+ok("OpenCode: no adapter talks to Ollama itself", opts.adapters.http.ollama == nil)
+local starts_now, its_config, its_env, its_adapter = start_opencode(opts.adapters.acp.opencode)
+ok("OpenCode: a chat with a model it lists starts", starts_now == true and #notes == 0, all_notes())
+ok(
+  "OpenCode: as `opencode acp`, which is not offered the editor's file access",
+  vim.deep_equal(its_adapter.commands.default, { "opencode", "acp" })
+    and vim.deep_equal(its_adapter.parameters.clientCapabilities.fs, { readTextFile = false, writeTextFile = false }),
+  vim.inspect(its_adapter.parameters)
+)
+ok(
+  "OpenCode: with the model chosen and the agent without tools",
+  its_config.model == "ollama/qwen3:4b" and its_config.default_agent == "editor",
+  vim.inspect(its_config)
+)
+ok(
+  "OpenCode: an API key in the environment is left to it",
+  its_env.OPENAI_API_KEY == nil and vim.env.OPENAI_API_KEY == "sk-env-key-1",
+  vim.inspect(vim.tbl_keys(its_env))
+)
+local ai_settings = require "user.ai.settings"
+ai_settings.set("opencode_agent", "full")
+swap(ai, { "OpenCode", "Ollama", "Coder 30B" })
+starts_now, its_config, its_env = start_opencode(opts.adapters.acp.opencode)
+ok(
+  "OpenCode: a chat opened later gets the agent and the model chosen since",
+  starts_now
+    and vim.deep_equal(its_config, { model = "ollama/coder:30b" })
+    and its_env.OPENCODE_DISABLE_CLAUDE_CODE == nil,
+  vim.inspect(its_config)
+)
+ai_settings.set("opencode_agent", "lean")
+world.opencode.models = { world.opencode.models[1] }
+starts_now, its_config, its_env = start_opencode(opts.adapters.acp.opencode)
+ok(
+  "OpenCode: a model it lists no more: no chat, in place of one with another model",
+  starts_now == false
+    and next(its_env) == nil
+    and said "No OpenCode chat: OpenCode no longer lists ollama/coder:30b (<Leader>As)",
+  all_notes()
+)
+ai = session(nil, { opencode = opencode_world() })
+starts_now = start_opencode(options().adapters.acp.opencode)
+ok(
+  "OpenCode: no model chosen: no chat",
+  starts_now == false and said "No OpenCode chat: no model of OpenCode's is chosen (<Leader>As)",
+  all_notes()
+)
+ai = session(small_model, {})
+starts_now = start_opencode(options().adapters.acp.opencode)
+ok(
+  "OpenCode: not installed: no chat",
+  starts_now == false and said "No OpenCode chat: OpenCode (the `opencode` command) is not installed",
+  all_notes()
+)
+
+-- the rules a chat gets follow the context of its model
+for _, case in ipairs {
+  { "a small context: the short rules", small_model, "editor_local" },
+  { "a large context", large_model, "editor_cloud" },
+  { "no model chosen", nil, "editor_cloud" },
+  { "Claude", { provider = "claude", route = "api" }, "editor_cloud" },
+} do
+  ai = session(case[2], {})
+  ok("rules: " .. case[1], ai.rules_group() == case[3], ai.rules_group())
+end
 
 -- Claude with the API key: what the models can do comes from the API, with the key on stdin
 local model_list = vim.json.encode {
@@ -2067,10 +2782,12 @@ for _, id in ipairs(providers.order) do
       and has(opts.rules.editor_cloud.files[1], "ai-rules-cloud.md")
   )
   ai = session({ provider = id }, {})
-  local chosen, why = ai.chat_adapter()
+  local chosen, why, can_start = ai.chat_adapter()
   ok(
-    id .. ": without a key the chat stays local, and says why",
-    chosen == "ollama" and has(why, ("no %s API key"):format(provider.name)),
+    id .. ": without a key the chat does not start, and says what it needs",
+    chosen == provider.chat
+      and can_start == false
+      and why == ("the chat needs a %s API key (<Leader>As, Set up provider)"):format(provider.name),
     why
   )
 end

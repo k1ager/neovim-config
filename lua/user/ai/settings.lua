@@ -1,8 +1,9 @@
--- <Leader>AS: the AI settings (chat rules, project rules, tags in a message, tool sandbox), and their store.
+-- <Leader>AS: the AI settings (OpenCode's chat agent, chat rules, project rules, tags in a message, tool
+-- sandbox), and their store.
 -- Values live in stdpath("state")/ai_settings.json, not in the configuration: they are per machine. Only
 -- values that differ from the defaults are stored, unknown keys are kept for other checkouts, and every value
 -- is validated when read, so a damaged file only means the defaults.
--- The local model, context size, temperature and length limits are not settings: they were measured per action.
+-- How much an AI action sends and asks for is not a setting: it was measured per action.
 local M = {}
 
 local json_file = require "user.json_file"
@@ -12,6 +13,11 @@ local windows = require "user.ai.windows"
 M.file = vim.fn.stdpath "state" .. "/ai_settings.json"
 
 local schema = {
+  -- the agent of a CodeCompanion chat with OpenCode: `agents` in lua/user/ai/opencode.lua says what each is
+  opencode_agent = {
+    default = "lean",
+    valid = function(v) return v == "lean" or v == "full" end,
+  },
   -- ask: a tag in a chat message (@{tool}, #{context}) that is new to the chat gives it something only after
   -- a question; off: it counts as typed (lua/user/ai/sandbox/tags.lua)
   tag_question = {
@@ -90,12 +96,39 @@ local function pick_tag_question(back)
   )
 end
 
+local opencode_agents = {
+  { "lean", "Without tools", "a prompt of a few lines" },
+  { "full", "OpenCode's agent", "its tools under OpenCode's permissions, a prompt of some thousand tokens" },
+}
+
+local function opencode_agent()
+  return vim.iter(opencode_agents):find(function(a) return a[1] == M.get "opencode_agent" end)
+end
+
+local function pick_opencode_agent(back)
+  local current = M.get "opencode_agent"
+  windows.choose(
+    opencode_agents,
+    {
+      prompt = "OpenCode chat",
+      format_item = function(option)
+        return ("%s %-17s %s"):format(option[1] == current and "●" or " ", option[2], option[3])
+      end,
+    },
+    current == "full" and 2 or 1,
+    function(option)
+      if option then M.set("opencode_agent", option[1]) end
+      back()
+    end
+  )
+end
+
 --- <Leader>AS. `row`: the row to put the cursor on (the one that was just changed).
 function M.open(row)
   raw = json_file.read(M.file) -- what was edited by hand or stored by another Neovim applies from here on
   local ai = require "user.ai"
   local adapter = ai.current_chat_adapter()
-  local chat_is_local = adapter == "ollama"
+  local short_rules = ai.rules_group() == "editor_local"
   local rows = {}
   --- `action(back)`: `back()` opens this window again, on the row it was started from
   local function add(name, value, action)
@@ -109,16 +142,19 @@ function M.open(row)
     }
   end
 
-  add("Provider", ai.label() .. "  (<Leader>As swaps it)", function() ai.select() end)
+  add("Provider", ai.label(), function() ai.select() end)
+
+  -- (a chat whose sandbox is not in place has no tools, whatever is chosen here: plugins/codecompanion.lua)
+  local opencode_tools = adapter == "opencode" and not vim.g.ai_chat_locked
+  if opencode_tools then add("OpenCode chat", opencode_agent()[2]:lower(), pick_opencode_agent) end
 
   local rules = ai.rules_files[ai.rules_group()]
-  local stays_local = chat_is_local and not ai.is_local()
   add(
-    chat_is_local and "Chat rules (local)" or "Chat rules (cloud)",
-    ("%s  (%s)%s"):format(short(rules), size_of(rules), stays_local and "  the chat stays local: see <Leader>As" or ""),
+    short_rules and "Chat rules (short)" or "Chat rules",
+    ("%s  (%s)"):format(short(rules), size_of(rules)),
     function()
-      local whom = chat_is_local and "the local model. Keep it to a few lines: its context is 8k tokens."
-        or "a provider's model (Claude, OpenAI, ...)."
+      local whom = short_rules and "a model whose context is small. Keep it to a few lines."
+        or "a model whose context is large."
       windows.edit(rules, "New file: what is in it goes along with every chat with " .. whom)
     end
   )
@@ -160,14 +196,22 @@ function M.open(row)
     pick_tag_question
   )
 
-  local tool_rules = adapter == "claude_code" and vim.fs.normalize "~/.claude/settings.json" or sandbox.settings_file
+  -- Claude Code and OpenCode run their tools themselves, under their own rules
+  local own_rules = ({
+    claude_code = "~/.claude/settings.json",
+    opencode = "~/.config/opencode/opencode.json",
+  })[adapter]
+  local tool_rules = own_rules and vim.fs.normalize(own_rules) or sandbox.settings_file
+  local no_tools = adapter == "opencode" and not (opencode_tools and M.get "opencode_agent" == "full")
   -- why the chat's commands would not run right now (Neovim in the home directory, srt missing, ...)
-  local blocked = adapter ~= "claude_code" and sandbox.command_problem() or nil
+  local blocked = not own_rules and sandbox.command_problem() or nil
   add(
     "Tool sandbox",
     ("%s  (%s)"):format(
       short(tool_rules),
-      blocked and "the chat's commands do not run here: select to see why" or "what the chat's tools may read and write"
+      no_tools and "not in use: the chat has no tools"
+        or blocked and "the chat's commands do not run here: select to see why"
+        or "what the chat's tools may read and write"
     ),
     function()
       if blocked then windows.notify("The chat's commands do not run: " .. blocked, vim.log.levels.WARN) end

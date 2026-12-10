@@ -1,8 +1,9 @@
 -- The AI chat's tool sandbox inside the whole configuration: the options CodeCompanion ends up with, and tool
 -- calls sent through a real chat (tests/ai_sandbox.lua has the rules themselves, without the configuration).
 --   tests/run.sh ai_sandbox_chat
--- prints "ok", or what failed and exits with 1. It opens a chat with the local model's adapter and never sends
--- anything: no model has to be running, and no key is read.
+-- prints "ok", or what failed and exits with 1. Its chats talk over HTTP, as the ones with CodeCompanion's own
+-- tools do, to an adapter that needs no key (CodeCompanion's for Ollama), and never send anything: no model
+-- has to be running, and no key is read.
 local uv = vim.uv
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
@@ -35,7 +36,14 @@ local run, err = xpcall(function()
   vim.cmd.cd(vim.fn.fnameescape(proj))
 
   require("lazy").load { plugins = { "codecompanion.nvim" } }
-  -- (a chat with the local model's adapter asks Ollama for its models: no answer, as when none is running)
+  -- The adapter of new chats, in place of the one of the AI chosen (OpenCode's, which is an agent with tools
+  -- of its own). Its model has a name, as the chosen one of a provider has.
+  local codecompanion_config = require "codecompanion.config"
+  codecompanion_config.adapters.http.ollama = function()
+    return require("codecompanion.adapters").extend("ollama", { schema = { model = { default = "stand-in:1b" } } })
+  end
+  codecompanion_config.interactions.chat.adapter = "ollama"
+  -- (a chat with that adapter asks Ollama for its models: no answer, as when none is running)
   local asked_ollama = 0
   require("codecompanion.utils.curl").request = function(request)
     assert(vim.startswith(request.url, "http://localhost:11434/"), "a request to " .. request.url)

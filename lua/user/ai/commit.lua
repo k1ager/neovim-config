@@ -1,14 +1,14 @@
 -- <Leader>Ac in the editor `git commit` opens (COMMIT_EDITMSG): write the commit's message with the AI chosen
 -- with <Leader>As, into the buffer as the model writes it, above git's comment lines. `u` takes it out again;
 -- the key again writes another one (or cancels the one being written).
--- The instructions are written for the local model, which follows a rule it is given and judges badly. What
+-- The instructions are written for a small model, which follows a rule it is given and judges badly. What
 -- can be worked out here is therefore told to it as a fact: how much to write, from the size of the change
 -- (`measure`, `tier_of`), the form of the first line, from the repository's recent subjects (`style_of`), and
 -- the type of a commit whose files are all of one kind (`kind_of`). docs/commit-messages.md has the conventions
 -- the instructions come from and what was measured.
 local M = {}
 
--- The lengths asked for are below the ones accepted (72, git's width for a message): the local model overruns
+-- The lengths asked for are below the ones accepted (72, git's width for a message): a small model overruns
 -- what it is asked for by some characters. `{Verb}` is written in the case the repository writes it in.
 local instructions = [[
 You write the message of a git commit. You are given the changed files, recent commit subjects of the repository and the diff of the whole commit.
@@ -174,10 +174,10 @@ local function subject_form(c)
   return ('- It %s: "{Add} ...", "{Fix} ...". No prefix before the verb.'):format(verb)
 end
 
--- What fits the local model's 8k context next to the instructions, the answer and a second answer when the
--- first is asked for again (a diff takes a token per 2.6 characters at worst, of those measured); a provider's
--- model (<Leader>As) takes far more
-local function max_prompt_chars() return require("user.ai").is_local() and 16000 or 300000 end
+-- What fits a context of 8k tokens next to the instructions, the answer and a second answer when the first is
+-- asked for again (a diff takes a token per 2.6 characters at worst, of those measured); a model with a large
+-- context takes far more
+local function max_prompt_chars() return require("user.ai").small_context() and 16000 or 300000 end
 -- generated files: they are in the summary of changed files, their content only crowds out the real changes
 local noise = { ":(exclude)*.lock", ":(exclude)*-lock.json", ":(exclude)*.lock.json", ":(exclude)*.min.js" }
 
@@ -305,7 +305,7 @@ local function prompt(c)
   if c.log ~= "" then
     vim.list_extend(parts, {
       "",
-      -- (the local model takes a prefix or an "Added" from a single one of them over the instructions)
+      -- (a small model takes a prefix or an "Added" from a single one of them over the instructions)
       c.style.form == "plain"
           and "Recent commit subjects in this repository (do not copy a prefix or a past tense from them):"
         or "Recent commit subjects in this repository, for the style:",
@@ -408,8 +408,7 @@ local function write(bufnr, found)
     messages = { { role = "user", content = prompt(found) } },
     -- (the providers: a ceiling, not a target. A model's thinking counts towards it, and a low one can end
     -- the answer before any text)
-    max_tokens = ai.is_local() and 320 or 16000,
-    ollama = { options = { num_ctx = require("user.ai.ollama").context, temperature = 0.2 } },
+    max_tokens = ai.small_context() and 320 or 16000,
   }
 
   local stream = require "user.ai.stream"

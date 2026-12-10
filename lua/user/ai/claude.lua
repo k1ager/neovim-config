@@ -25,16 +25,6 @@ local stream = require "user.ai.stream"
 
 ---------------------------------------------------------------------------------------------- Claude Code
 
---- One prompt out of a conversation: `claude -p` takes a single prompt.
-local function transcript(messages)
-  if #messages == 1 then return messages[1].content end
-  local parts = { "This is the conversation so far. Reply to the last message.", "" }
-  for _, message in ipairs(messages) do
-    vim.list_extend(parts, { ("<%s>"):format(message.role), message.content, ("</%s>"):format(message.role), "" })
-  end
-  return table.concat(parts, "\n")
-end
-
 function M.cli(request, model, on_text, on_done)
   -- a directory of its own: no project instructions or settings, they are for working in the project
   local cwd = vim.fn.stdpath "cache" .. "/ai"
@@ -80,7 +70,7 @@ function M.cli(request, model, on_text, on_done)
     local err = vim.trim(res.stderr or "")
     state.info.error = err ~= "" and err or ("Claude Code stopped without an answer (exit code %d)"):format(res.code)
   end
-  return stream.run(cmd, { cwd = cwd, stdin = transcript(request.messages) }, take, on_text, finish, on_done)
+  return stream.run(cmd, { cwd = cwd, stdin = stream.transcript(request.messages) }, take, on_text, finish, on_done)
 end
 
 ---------------------------------------------------------------------------------------------- Anthropic API

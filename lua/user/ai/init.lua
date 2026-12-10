@@ -1,5 +1,6 @@
--- Which AI the editor's AI actions use: Local (Ollama), Claude (the Claude Code login or an Anthropic API
--- key), or a provider from providers.lua. <Leader>As swaps it; ghost-text completion always stays local.
+-- Which AI the editor's AI actions use: a model of OpenCode's (opencode.lua), Claude (the Claude Code login or
+-- an Anthropic API key), or a provider from providers.lua. <Leader>As swaps it; ghost-text completion is not
+-- part of this (lua/plugins/minuet.lua).
 -- This module is what the rest of the configuration calls: the public names of its parts (state.lua, keys.lua,
 -- chat.lua, provider_menu.lua), and `chat`, one request to the AI chosen. docs/ai-modules.md maps the modules.
 local M = {}
@@ -12,7 +13,7 @@ local providers = require "user.ai.providers"
 local state = require "user.ai.state"
 
 -- The parts' public names. Each is documented where it is defined.
-M.is_local = state.is_local
+M.small_context = state.small_context
 M.model_id = state.model_id
 M.label = state.label
 M.claude_model_id = state.claude_model_id
@@ -48,22 +49,14 @@ local function send(request, on_text, on_done)
     local model = providers.model(s.provider, id) or { id = id }
     return require("user.ai.openai").chat(request, provider, model, key, on_text, on_done)
   end
-  local ollama = require "user.ai.ollama"
-  local wanted = request.ollama or {}
-  local messages = { { role = "system", content = request.system } }
-  vim.list_extend(messages, request.messages)
-  return ollama.chat({
-    model = ollama.model,
-    think = false, -- the tag is the non-thinking variant, but Ollama lists the capability
-    keep_alive = wanted.keep_alive or "5m",
-    options = vim.tbl_extend("force", { num_predict = request.max_tokens }, wanted.options or {}),
-    messages = messages,
-  }, on_text, on_done)
+  local model = M.model_id "opencode" or error("no model of OpenCode's is chosen (<Leader>As)", 0)
+  return require("user.ai.opencode").chat(request, model, on_text, on_done)
 end
 
 --- Send `request` to the current provider and stream the answer (`run` in stream.lua has the callbacks and
---- the handle). A request that cannot be sent (no key, no program) ends in `info.error` as well.
---- `request`: { system, messages = { { role, content } }, max_tokens, ollama = { keep_alive, options } }.
+--- the handle). A request that cannot be sent (no key, no program) ends in `info.error` as well. OpenCode
+--- does not stream: its answer comes with `on_done` alone.
+--- `request`: { system, messages = { { role, content } }, max_tokens }.
 function M.chat(request, on_text, on_done)
   -- (a model's reasoning, when it writes that into its answer, is not part of it)
   local function answer(text) return (text:gsub("<think>.-</think>", "")) end

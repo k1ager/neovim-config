@@ -2131,25 +2131,36 @@ ok("options: <Leader>As moves the chat", vim.g.ai_chat_locked == nil)
 ok("options: CodeCompanion's own rule groups are not offered", opts.rules.opts.show_presets == false)
 ok("options: project rules by their one name", opts.rules.editor_local.files[2] == sandbox.project_rules)
 ok("options: rules follow the provider", type(opts.rules.opts.chat.autoload()) == "string")
--- (the copies the local adapter falls back on when lua/user/ai/ollama.lua does not load)
-local ollama = require "user.ai.ollama"
-package.loaded["user.ai.ollama"] = nil
-package.preload["user.ai.ollama"] = function() error "boom" end
-local own = opts.adapters.http.ollama().schema
-package.preload["user.ai.ollama"] = nil
-package.loaded["user.ai.ollama"] = ollama
-ok(
-  "options: the local adapter's own copies of the model and its context size are the ones in use",
-  own.model.default == ollama.model and own.num_ctx.default == ollama.context,
-  vim.inspect { own.model.default, own.num_ctx.default }
-)
+--- What a chat with OpenCode's adapter of the options `o` is started with while <Leader>AS has OpenCode's own
+--- agent, the one with tools: whether it starts, and the agent its configuration names (nil: OpenCode's own).
+local function opencode_chat(o)
+  local opencode, chosen = require "user.ai.opencode", require "user.ai"
+  local ai_settings = require "user.ai.settings"
+  local has_model, model_id = opencode.has_model, chosen.model_id
+  opencode.has_model = function() return true end
+  chosen.model_id = function() return "runner/model" end
+  ai_settings.set("opencode_agent", "full")
+  local adapter = o.adapters.acp.opencode()
+  local started = require("codecompanion.adapters.acp").call_handler(adapter, "setup")
+  ai_settings.set("opencode_agent", "lean")
+  opencode.has_model, chosen.model_id = has_model, model_id
+  local fs = adapter.parameters.clientCapabilities.fs
+  local config = vim.json.decode((adapter.env_replaced or {}).OPENCODE_CONFIG_CONTENT or "{}")
+  return started, config.default_agent, fs.readTextFile == false and fs.writeTextFile == false
+end
+local opencode_starts, opencode_agent, opencode_kept_out = opencode_chat(opts)
+ok("options: OpenCode's chat has the agent of <Leader>AS", opencode_starts and opencode_agent == nil, opencode_agent)
+ok("options: and reads and writes by itself", opencode_kept_out)
 
 local function locked_case(name, break_it, mend)
   break_it()
   local locked = spec.opts(nil, { interactions = { chat = { tools = { read_file = { enabled = true } } } } })
   mend()
   ok(name .. ": no tools", tools_off(locked))
-  ok(name .. ": the local model", locked.interactions.chat.adapter == "ollama")
+  ok(name .. ": OpenCode's chat", locked.interactions.chat.adapter == "opencode")
+  local starts, agent, kept_out = opencode_chat(locked)
+  ok(name .. ": whose agent has no tools, whatever <Leader>AS says", starts and agent == "editor", agent)
+  ok(name .. ": and is not offered the editor's file access", kept_out)
   ok(name .. ": no rules files", locked.rules.opts.chat.enabled == false and #locked.rules.opts.inline.autoload == 0)
   ok(name .. ": no code review", locked.interactions.code_review.enabled == false)
   ok(name .. ": the adapters' server-side tools are off", server_tools_off(locked))
@@ -2166,8 +2177,7 @@ local function locked_case(name, break_it, mend)
   )
   ok(name .. ": the Claude Code chat reads and writes by itself", claude_code_kept_out(locked))
   ok(name .. ": and does not get the providers' keys", keys_kept_from_claude_code(locked))
-  ok(name .. ": the local chat keeps its settings", locked.adapters.http.ollama().schema.num_ctx.default == 8192)
-  ok(name .. ": <Leader>As leaves the chat local", vim.g.ai_chat_locked == true)
+  ok(name .. ": <Leader>As leaves the chat there", vim.g.ai_chat_locked == true)
 end
 local real_install = sandbox.install
 locked_case("the tool check cannot be installed", function()

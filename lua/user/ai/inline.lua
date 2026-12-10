@@ -3,18 +3,19 @@
 --   cursor line (in its place when the line is empty).
 --   Visual mode: the instruction is about the selected lines ("handle the empty list", "translate to German"),
 --   and the answer replaces them.
--- The answer appears in the buffer as the model writes it. `u` undoes all of it in one step (which also brings a
--- replaced selection back); <Leader>Ai while it is still writing cancels.
+-- The answer appears in the buffer as the model writes it (whole at the end with a model of OpenCode's, which
+-- does not stream). `u` undoes all of it in one step (which also brings a replaced selection back);
+-- <Leader>Ai while it is still writing cancels.
 -- The model sees the file around the cursor, so it can use what is defined there.
 local M = {}
 
 local stream = require "user.ai.stream"
 
--- How much of the file goes along, in characters. The local model has an 8k context (~3 characters per token
--- of code); the providers' models take the whole file in practice.
+-- How much of the file goes along, in characters. `small` is for a model with a small context, measured with
+-- one of 8k tokens (~3 characters per token of code); the others take the whole file in practice.
 local limits = {
-  ollama = { before = 9000, after = 3000, selection = 8000, answer = 1024 },
-  remote = { before = 150000, after = 50000, selection = 150000, answer = 16000 },
+  small = { before = 9000, after = 3000, selection = 8000, answer = 1024 },
+  large = { before = 150000, after = 50000, selection = 150000, answer = 16000 },
 }
 
 local system_prompt = [[
@@ -102,7 +103,7 @@ local function block(ft, text) return ("`````%s\n%s\n`````"):format(ft, text) en
 --- Start writing. `first`, `last`: the selected lines (0-based, inclusive), or nil to insert at the cursor line.
 local function start(bufnr, instruction, first, last, cursor_row)
   local ai = require "user.ai"
-  local limit = ai.is_local() and limits.ollama or limits.remote
+  local limit = ai.small_context() and limits.small or limits.large
   local max_before, max_after, max_selection = limit.before, limit.after, limit.selection
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
   local ft = vim.bo[bufnr].filetype
@@ -162,7 +163,6 @@ local function start(bufnr, instruction, first, last, cursor_row)
     system = system_prompt,
     messages = { { role = "user", content = table.concat(parts, "\n") } },
     max_tokens = limit.answer,
-    ollama = { options = { num_ctx = require("user.ai.ollama").context, temperature = 0.2 } },
   }
 
   local region = stream.region(bufnr, region_first, region_last)

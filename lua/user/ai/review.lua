@@ -2,17 +2,18 @@
 -- <Leader>As. The model answers with whole fixed functions; each one replaces its function in the buffer and is
 -- shown as an inline diff (CodeCompanion's diff UI), one fix at a time, with the reason in the banner:
 --   g2  accept this fix      g3  reject it (restores the code)      g1  accept this and all remaining fixes
--- While the model answers, what it writes is shown live in a small window in the bottom right corner.
+-- While the model answers, what it writes is shown live in a small window in the bottom right corner (a model
+-- of OpenCode's does not stream: the window stays empty until the answer is there).
 -- <Leader>AR while the model is still answering cancels the review.
 local M = {}
 
 local stream = require "user.ai.stream"
 
--- What fits the local model's 6144 token context next to the system prompt (~450 tokens) and the answer: ~4600
--- tokens of code, at the ~3 characters per token of dense code. Past the context Ollama silently drops the
--- start. The providers' models take whole files.
-local max_chars, max_chars_remote = 13000, 400000
-local num_predict, num_predict_remote = 1024, 16000
+-- For a model with a small context: what fits 6144 tokens next to the system prompt (~450 tokens) and the
+-- answer, which is ~4600 tokens of code at the ~3 characters per token of dense code. The others take whole
+-- files.
+local max_chars, max_chars_large = 13000, 400000
+local max_answer, max_answer_large = 1024, 16000
 
 local system_prompt = [[
 You review code for an experienced programmer. Output only concrete fixes to the given code.
@@ -411,8 +412,8 @@ function M.run()
   end
   local code = table.concat(vim.api.nvim_buf_get_lines(bufnr, first, last + 1, false), "\n")
   local ai = require "user.ai"
-  local is_local = ai.is_local()
-  local limit = is_local and max_chars or max_chars_remote
+  local small = ai.small_context()
+  local limit = small and max_chars or max_chars_large
   if #code > limit then
     return notify(
       ("Too large for %s (%d chars, max ~%d). Select a region and try again."):format(ai.label(), #code, limit),
@@ -425,61 +426,30 @@ function M.run()
   local request = {
     system = system_prompt,
     messages = { { role = "user", content = ("Review %s:\n\n````%s\n%s\n````"):format(scope, ft, code) } },
-    max_tokens = is_local and num_predict or num_predict_remote, -- (local: 5 fixed functions fit easily)
-    ollama = {
-      keep_alive = "0s", -- unload as soon as it answers, handing the GPU back to completion
-      options = {
-        num_ctx = 6144, -- KV cache is ~75KB/token here; 8k leaves too little VRAM headroom
-        temperature = 0.1, -- stick to the format and the code
-        num_gpu = 99, -- all layers on the GPU (Ollama's own estimate only places part of them); see `on_answer`
-      },
-    },
+    max_tokens = small and max_answer or max_answer_large, -- (small: 5 fixed functions fit easily)
   }
 
-  local starting = { cancel = function() end } -- stands in for the request until the GPU has been cleared
-  local send
-
-  local function on_answer(this, answer, info, float)
+  notify(("Reviewing %s with %s… (<Leader>AR cancels)"):format(visual and "selection" or "buffer", ai.label()))
+  local float = stream.float "AI review"
+  local handle
+  handle = ai.chat(request, function(text)
+    if job == handle then float.update(text) end
+  end, function(answer, info)
     float.close()
-    if job ~= this.handle then return end -- cancelled
-    local err = info.error
-    -- With other programs holding VRAM the model does not fit entirely, and forcing all layers makes the load
-    -- fail ("failed to allocate ... buffer") instead of falling back: ask again with Ollama's own placement,
-    -- which keeps some layers on the CPU (slower, but it answers).
-    if is_local and err and request.ollama.options.num_gpu and (err:find "alloc" or err:find "terminated") then
-      request.ollama.options.num_gpu = nil
-      return send()
-    end
+    if job ~= handle then return end -- cancelled
     job = nil
-    if err then return notify("Request failed: " .. err, vim.log.levels.ERROR) end
+    if info.error then return notify("Request failed: " .. info.error, vim.log.levels.ERROR) end
     if info.done_reason == "length" then
       notify("The answer hit the length limit; the last fix may be missing", vim.log.levels.WARN)
     end
     apply(bufnr, answer, { first, last })
-  end
-
-  send = function()
-    local float = stream.float "AI review"
-    local this = {}
-    this.handle = ai.chat(request, function(text)
-      if job == this.handle then float.update(text) end
-    end, function(answer, info) on_answer(this, answer, info, float) end)
-    job = this.handle
-    local cancel = job.cancel
-    job.cancel = function()
-      float.close()
-      cancel()
-    end
-  end
-
-  notify(("Reviewing %s with %s… (<Leader>AR cancels)"):format(visual and "selection" or "buffer", ai.label()))
-  if not is_local then return send() end
-  -- the review model only fits on the GPU on its own; completion reloads afterwards (~1s, once)
-  job = starting
-  local ollama = require "user.ai.ollama"
-  ollama.make_room_for(ollama.model, function()
-    if job == starting then send() end -- not cancelled meanwhile
   end)
+  job = handle
+  local cancel = job.cancel
+  job.cancel = function()
+    float.close()
+    cancel()
+  end
 end
 
 return M
