@@ -1,7 +1,7 @@
 -- The commit message window inside the whole configuration (lua/user/git_commit.lua).
---   tests/run.sh git_commit
--- prints "ok: N checks", or what failed and exits with 1. Run it after changing that file and after an update of
--- git or snacks.nvim: git has to pass the output and the input of its editor through, and the window is snacks'.
+--   bash tests/run.sh git_commit
+-- Run it after changing that file and after an update of git or snacks.nvim: git has to pass the output and the
+-- input of its editor through, and the window is snacks'.
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 harness.whole_config()

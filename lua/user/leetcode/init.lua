@@ -1,9 +1,6 @@
--- Signing in to LeetCode (kawre/leetcode.nvim, lua/plugins/leetcode.lua) with the session LibreWolf or Firefox
--- holds, instead of a pasted cookie: the button "Sign in (By Browser)" on the sign-in page and :Leet cookie
--- browser. Each reads the browser's cookies (firefox_cookies.lua) and picks a session (session.lua); when there
--- is none, it opens LeetCode's login page and looks again every few seconds; a session found is checked with
--- LeetCode without blocking Neovim, and then the plugin's menu opens (plugin.lua). Nothing runs on its own: the
--- browser is read only when the user asks. No message ever holds a cookie value.
+-- Signs in to LeetCode with the session LibreWolf or Firefox holds, instead of a pasted cookie: the button
+-- "Sign in (By Browser)" and :Leet cookie browser. Nothing runs on its own: the browser is read only when the user
+-- asks. No message ever holds a cookie value.
 local cookies = require "user.leetcode.firefox_cookies"
 local plugin = require "user.leetcode.plugin"
 local session = require "user.leetcode.session"

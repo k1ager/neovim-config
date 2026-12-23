@@ -1,26 +1,8 @@
--- The LeetCode view in neo-tree inside the whole configuration (lua/user/leetcode/tree/, and what it uses of
--- lua/user/leetcode/plugin.lua, lua/plugins/neo-tree.lua, lua/plugins/astrocore.lua and lua/plugins/leetcode.lua).
--- By section: the rows from what is known (items.lua alone); outside LeetCode before :Leet (closing windows loads
--- nothing); which tree \ shows where (the view without the selector in LeetCode tabs, Files with it elsewhere, the
--- source selector as it was); the rows as drawn (groups, precedence, texts without paths or extensions, colours,
--- the marker, Solved collapsed, a collapsed group staying so, a new group expanded, the messages for a missing or
--- damaged problem list and a damaged last-session record, no request while drawing); the keys (exactly the view's
--- own, <Tab> keeping the source, no visual <Tab>, which-key's <Leader> listing only x); <CR> on an open problem of
--- another tab and on one found on disk; neo-tree's "show" handing the focus back; rows that stay true (a problem
--- open in two languages, a problem closed from another tab, <Leader>x on a row gone stale, a split of the menu);
--- outside LeetCode while it runs (Files' close_if_last_window as before); the cleanup of the view as problems and
--- LeetCode close: every case with another listed buffer modified, after which no window was closed but the closing
--- tab's, nothing was split and no tab holds only a tree; and the view refused after a configuration reload.
---   tests/run.sh leetcode_tree
--- prints "ok: N checks", or what failed and exits with 1. Run it after changing those files, and before you keep
--- an update of leetcode.nvim, neo-tree or AstroNvim in lazy-lock.json: the view relies on parts of them that are
--- not their API (neo-tree's custom-source contract, its mapping merge and its WinClosed handler; leetcode.nvim's
--- state, cache and close of its problems).
--- Nothing here reaches the network: LeetCode is the stand-in of tests/leetcode_stub.lua, which serves the problems
--- of `lc.questions` by slug; the problem-list cache is written with the plugin's own writer.
--- Left to check by hand: the colours and icons in a real terminal; the view in the menu tab; Cancel to <Leader>x's
--- question in [solution, view] (the problem stays, the view is closed already) and in [solution, description,
--- view] (both stay); <C-w>c in [solution, view] (the E855 message, nothing else).
+-- The LeetCode view in neo-tree inside the whole configuration (lua/user/leetcode/tree/), with what it uses of
+-- lua/user/leetcode/plugin.lua, lua/plugins/neo-tree.lua, lua/plugins/astrocore.lua and lua/plugins/leetcode.lua.
+--   bash tests/run.sh leetcode_tree
+-- Run it after changing those files, and before keeping an update of leetcode.nvim, neo-tree or AstroNvim in
+-- lazy-lock.json: the view relies on parts of them that are not their API.
 
 local here = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))
 local harness = dofile(here .. "/harness.lua")

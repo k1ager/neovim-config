@@ -1,6 +1,5 @@
--- Commit with the message written in a floating window on git's own COMMIT_EDITMSG (<Leader>gc, gg, gC in the file
--- tree). Leaving the window with the message saved commits; leaving it unsaved, or saving an empty message, aborts
--- (also for an amend, where git itself would commit the old message again).
+-- Commit with the message written in a floating window on git's own COMMIT_EDITMSG. Leaving the window with the
+-- message unsaved aborts the commit, an amend too, where git itself would commit the old message again.
 -- A running Neovim cannot be told to open a file and wait, so `git commit` runs as a job whose editor is a shell
 -- line: it prints the path to edit, then reads one line, which says whether the message was saved. Anything else,
 -- or losing that input when Neovim exits, fails the editor and git aborts.
@@ -49,7 +48,6 @@ local function title(buf)
   return { { " Commit " .. mark, "FloatTitle" } }
 end
 
---- Opens `path` in the message window.
 ---@param path string
 ---@param dir string a directory in the repository
 ---@param on_close fun(saved: boolean) called when the window is left, with whether the message was saved in it

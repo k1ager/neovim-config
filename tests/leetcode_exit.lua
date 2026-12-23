@@ -1,15 +1,7 @@
--- :Leet and :Leet exit inside the whole configuration (lua/user/leetcode/exit.lua, plugin.never_standalone in
--- lua/user/leetcode/plugin.lua): :Leet always opens a tab of its own, and :Leet exit returns to the tab :Leet was
--- run from, or to another tab outside LeetCode, or to the dashboard; Neovim never quits. Also what only the first
--- :Leet of a Neovim shows: it installs the request guards (plugin.guard_requests), and the plugin's start on
--- VimEnter, which follows `nvim +Leet`, does nothing.
---   tests/run.sh leetcode_exit
--- prints "ok: N checks", or what failed and exits with 1. Run it after changing those files, and before you keep
--- an update of leetcode.nvim in lazy-lock.json. LeetCode is the stand-in of tests/leetcode_stub.lua; the test
--- starts with no listed buffer, signed out after the first :Leet, whose session check fails to start, and draws
--- the dashboard itself (a headless Neovim shows none at startup).
--- Left to check by hand: from the dashboard, c then :Leet exit shows the dashboard with its tabline and statusline;
--- from a file, :Leet exit returns to it and to its working directory.
+-- :Leet and :Leet exit inside the whole configuration: where :Leet exit leaves you (lua/user/leetcode/exit.lua,
+-- plugin.never_standalone) and what the first :Leet of a Neovim installs (the request guards).
+--   bash tests/run.sh leetcode_exit
+-- Run it after changing those files, and before keeping an update of leetcode.nvim in lazy-lock.json.
 
 local here = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))
 local harness = dofile(here .. "/harness.lua")
@@ -72,7 +64,7 @@ local run, err = xpcall(function()
     vim.wait(50)
   end
 
-  -- From the dashboard, with a problem open
+  -- From the dashboard, with a problem open (a headless Neovim shows none at startup: the test draws it)
   local dashboard = api.nvim_get_current_buf()
   require("snacks").dashboard.open { buf = dashboard, win = api.nvim_get_current_win() }
   ok("the test starts on the dashboard", filetype() == "snacks_dashboard", filetype())

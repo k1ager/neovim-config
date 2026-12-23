@@ -1,14 +1,8 @@
--- The names LeetCode's Python 3 predefines, told to the language tools (lua/user/leetcode/python.lua,
--- lua/user/leetcode/prelude.py), inside the whole configuration: the files python.lua writes into the solutions
--- directory, and what the real basedpyright and ruff (from Mason, with this configuration's settings) then report
--- on a solution there that uses those names without importing them. The same solution in a directory without
--- those files shows that the servers would report them.
---   tests/run.sh leetcode_python
--- prints "ok: N checks", or what failed and exits with 1. Run it after changing those files or the Python language
--- server settings, and after an update of basedpyright, ruff or leetcode.nvim (prelude.py follows its import
--- block). Nothing here starts leetcode.nvim or reaches the network; the solutions directory is the test's own.
--- Left to check by hand: a new problem in Python 3 shows no diagnostic on List, Optional or ListNode, and flags a
--- typo; :Leet inject in an old solution removes its import block.
+-- The names LeetCode's Python 3 predefines inside the whole configuration (lua/user/leetcode/python.lua, prelude.py):
+-- the files written into the solutions directory, and what the real basedpyright and ruff report there.
+--   bash tests/run.sh leetcode_python
+-- Run it after changing those files or the Python language server settings, and after an update of basedpyright,
+-- ruff or leetcode.nvim (prelude.py follows its import block).
 
 local here = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))
 local harness = dofile(here .. "/harness.lua")

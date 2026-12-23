@@ -1,17 +1,7 @@
--- The names LeetCode's Python 3 predefines (List, Optional, ListNode, TreeNode, heapq, ...), told to the language
--- tools instead of an import block in every solution: lua/plugins/leetcode.lua gives new Python 3 solutions none,
--- as the block was only there for local tools (it is outside `@leet start`/`@leet end`, and never submitted). At
--- each :Leet three files are written into the solutions directory, beside the solutions:
---   - leetcode_prelude.py, prelude.py as a module: the one list of those names.
---   - __builtins__.pyi, which basedpyright reads as a part of the builtins of every Python file in that directory:
---     it takes every name of leetcode_prelude.py. (Not prelude.py itself as the stub: basedpyright gives a name
---     bound more than once in a stub all its bindings at once, so that `pow` would be math's and the builtin, and
---     `copy` the function and the module. Read from a module, a name is what it is bound to last, as at LeetCode.)
---     basedpyright still reports a name that is really undefined.
---   - .ruff.toml, turning off ruff's F821 (undefined name) there: ruff cannot know the names.
--- A file of the same name that this config did not write (it does not start with OURS), cannot read, or that is
--- no regular file (a symbolic link, say) is left alone. Existing solutions keep their import block until
--- :Leet inject rebuilds them.
+-- Tells basedpyright and ruff the names LeetCode's Python 3 predefines (List, ListNode, heapq, ...) by writing
+-- three files into the solutions directory at each :Leet: leetcode_prelude.py (prelude.py as a module),
+-- __builtins__.pyi (basedpyright reads it as part of the builtins there) and .ruff.toml (F821 off: ruff cannot
+-- know the names).
 local buffers = require "user.leetcode.buffers"
 
 local M = {}
@@ -39,7 +29,8 @@ local function prelude()
   return assert(read(path))
 end
 
--- What each file holds, by its name.
+-- The stub imports the module and is not prelude.py itself: basedpyright gives a name bound more than once in a stub
+-- all its bindings at once, but from a module the one bound last, as at LeetCode.
 local function contents()
   return {
     [MODULE .. ".py"] = HEADER .. "\n" .. prelude(),
@@ -82,7 +73,8 @@ local function replace(path, text)
   )
 end
 
--- Writes `text` to `path`, unless it is there already or the file there is not this config's.
+-- Writes `text` to `path`, unless it is there already or the file there is not this config's: one that does not
+-- start with OURS, cannot be read or is no regular file (a symbolic link, say) is left alone.
 local function put(path, text)
   local stat, stat_err, stat_code = vim.uv.fs_lstat(path)
   if not stat and stat_code ~= "ENOENT" then error(stat_err, 0) end

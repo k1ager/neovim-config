@@ -1,11 +1,7 @@
--- The neo-tree source "Problems", the LeetCode view (\ in a LeetCode tab: view.lua): the problems open in
--- leetcode.nvim, those of the last LeetCode session, and the earlier ones found on disk, in progress or solved
--- (items.lua: the groups and rows), without paths or file extensions. Its keys go to a problem, open one as a
--- LeetCode problem, or close one (commands.lua); every other key of neo-tree's is off. It is one of neo-tree's
--- sources but not in the source selector, so Files, Bufs and Git are as they were. Drawing reads local files only:
--- the open problems, the last-session record, the names of the solution files and leetcode.nvim's problem-list
--- cache. neo-tree's modules are required inside functions only: lua/plugins/neo-tree.lua requires this module
--- (add_to) while neo-tree loads.
+-- The neo-tree source "Problems", the LeetCode view (\ in a LeetCode tab: view.lua). Drawing reads local files only
+-- (the open problems, the last-session record, the solution files' names and the problem-list cache): it asks
+-- LeetCode nothing. neo-tree's modules are required inside functions only: lua/plugins/neo-tree.lua requires this
+-- module (add_to) while neo-tree loads.
 local get_icon = require("astroui").get_icon
 local items = require "user.leetcode.tree.items"
 local plugin = require "user.leetcode.plugin"

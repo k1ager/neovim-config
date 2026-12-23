@@ -1,6 +1,5 @@
--- Debugging (nvim-dap). Adapters come from Mason through mason-nvim-dap and the language packs. The debug UI
--- is nvim-dap-view: one window at the bottom with a tab for each view. In it a tab's letter selects the tab,
--- and g? lists the keys of the current one.
+-- Debugging (nvim-dap). Adapters come from Mason through mason-nvim-dap and the language packs; the debug UI is
+-- nvim-dap-view.
 
 -- AstroNvim maps "Restart" to restart_frame(): the current stack frame again, and only with an adapter that has
 -- that request. nvim-dap's restart is for the program: the adapter's restart request, or a new launch.
@@ -18,8 +17,8 @@ return {
       maps.n["<Leader>dR"] = false
     end,
   },
-  -- The python pack loads nvim-dap-python, and with it the whole debugger stack, on every Python buffer (~25ms
-  -- for the first): load it with nvim-dap instead, on the first debug key.
+  -- The python pack loads nvim-dap-python, and with it the debugger stack, on every Python buffer: it loads with
+  -- nvim-dap instead, on the first debug key.
   {
     "mfussenegger/nvim-dap-python",
     ft = function() return {} end, -- drop the pack's `ft = "python"` trigger
@@ -120,9 +119,9 @@ return {
       local dap, dap_view = require "dap", require "dap-view"
       dap_view.setup(opts)
 
-      -- Open every session on the default tab. `auto_toggle` would reopen the tab used last, and dap-view has no
-      -- call to choose the tab of a closed window, so its remembered tab is cleared. (Opening first and switching
-      -- afterwards fails: leaving the Console tab at once breaks its pending scroll, "Invalid cursor line".)
+      -- Open every session on the default tab: `auto_toggle` would reopen the last one, and dap-view cannot choose the
+      -- tab of a closed window, so its remembered tab is cleared. Switching afterwards fails: leaving the Console tab
+      -- at once breaks its pending scroll.
       local view_state = require "dap-view.state"
       for _, request in ipairs { "attach", "launch" } do
         dap.listeners.before[request].dapview_config = function()
@@ -222,7 +221,7 @@ return {
 
         -- codelldb's integrated terminal loses the output of a program that exits at once (the launcher closes it
         -- before Neovim reads it), so the configurations print to the debug console; the "(terminal, for input)"
-        -- variants are for programs that read stdin. Rust sessions start from cargo targets (plugins/rust.lua).
+        -- variants are for programs that read stdin.
         local function program()
           local guess = vim.fn.expand "%:p:r" -- the binary next to the source file, e.g. main.c -> main
           local default = vim.fn.executable(guess) == 1 and guess or vim.fn.getcwd() .. "/"

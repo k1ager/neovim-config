@@ -19,8 +19,8 @@ local told = {}
 -- Until then (vim.uv.now()) the keyring is left alone: one action asks for its key several times, and each
 -- question would wait again. <Leader>As asks all the same.
 local quiet_until = 0
--- A "no such key" slower than this (ms) was a dismissed unlock dialog, not an answer: see `took`. A keyring
--- answers within hundredths of a second. Not lower: an "unsure" leaves every key unasked for ten seconds.
+-- A "no such key" slower than this (ms) was a dismissed unlock dialog, not an answer: see `took`. Not lower: an
+-- "unsure" leaves every key unasked for ten seconds.
 local slow = 2000
 
 function M.can_store() return vim.fn.executable "secret-tool" == 1 end

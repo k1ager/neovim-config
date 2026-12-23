@@ -1,5 +1,4 @@
--- The Git commands that change a repository, run from the file tree (plugins/neo-tree.lua, user/git_prompts.lua).
--- All but `ignore` run in the background and report in a notification. Committing is in user/git_commit.lua.
+-- The Git commands that change a repository. All but `ignore` run in the background and report in a notification.
 local M = {}
 
 ---@class user.git.Repository
@@ -40,8 +39,7 @@ local function run(repo, args, report)
   )
 end
 
---- Pushes the current branch. A branch without an upstream gets the branch of its name on the default remote as
---- one, as `git push --set-upstream` gives it.
+--- Pushes the current branch. A branch without an upstream gets the branch of its name on the default remote as one.
 ---@param repo user.git.Repository
 function M.push(repo) run(repo, { "-c", "push.autoSetupRemote=true", "push" }, { title = "git push" }) end
 
@@ -62,8 +60,8 @@ function M.stash(repo, message)
   run(repo, args, { title = "git stash" })
 end
 
---- Applies a stash and drops it from the list. Git keeps it when it cannot apply all of it, and says so. What git
---- says of a stash it could apply is the whole of `git status`, which reads as if something went wrong.
+--- Applies a stash and drops it from the list. Git keeps it when it cannot apply all of it, and says so. A success
+--- is reported in one line, as git's own report is the whole of `git status`.
 ---@param repo user.git.Repository
 ---@param stash string the stash as git names it, like stash@{0}
 function M.pop_stash(repo, stash)

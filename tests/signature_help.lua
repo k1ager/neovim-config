@@ -1,13 +1,9 @@
 -- Signature help inside the whole configuration (lua/plugins/astrolsp.lua): <Leader>lh and gK show the signature
--- of the call at the cursor from the function's name, its `(` and inside a string as well
--- (lua/user/signature_help.lua), <Leader>uG switches the ghost text of the missing parameters and the inlay
--- hints on and off together, and <M-s> inserts the ghost text (lua/user/signature_ghost.lua).
---   tests/run.sh signature_help
+-- of the call at the cursor, <Leader>uG switches the ghost text and the inlay hints together, <M-s> inserts the
+-- ghost text.
+--   bash tests/run.sh signature_help
 -- Run it after changing those files and after an update of Neovim, AstroNvim or LuaSnip: the float is made of
 -- Neovim's own parts, AstroLSP maps the keys when a server attaches, and LuaSnip expands the ghost text.
--- The server is a stand-in inside Neovim that answers at the positions a check names. Which positions the real
--- servers answer at (basedpyright, gopls) is in the header of lua/user/signature_help.lua, and left to check by
--- hand, like the ghost text of a completion item.
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 harness.whole_config()

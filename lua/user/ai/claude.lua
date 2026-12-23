@@ -1,7 +1,5 @@
--- The two ways the AI actions reach Claude (lua/user/ai/init.lua picks one), both streaming the answer:
---   M.cli   through Claude Code (`claude -p`): uses the login of the `claude` command, so a Claude subscription
---           and no API key. No tools, no project settings: it only answers the prompt it is given.
---   M.api   the Anthropic API with an API key (billed per token).
+-- How the AI actions reach Claude, both streaming the answer: `cli` through Claude Code (`claude -p`, with the login
+-- of the `claude` command: no API key, no tools, no project settings) and `api` through the Anthropic API with a key.
 -- A request is { system, messages = { { role, content }, ... }, max_tokens }; `on_text`, `on_done` and the
 -- handle both return are those of `run` in lua/user/ai/stream.lua.
 local M = {}

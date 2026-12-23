@@ -1,24 +1,8 @@
 -- The last LeetCode session inside the whole configuration (lua/user/leetcode/last_session.lua) and what it uses of
--- lua/user/leetcode/plugin.lua: the problem-list cache read from its file (problem_list), opening a problem as the
--- plugin's picker does (open_problem: its refusals, a problem open already, failed requests, a mount that fails
--- partway, the language picker), the hook before the plugin closes its problems (add_close_all_hook) and the
--- buttons of the menu's pages (add_button). By section: the menu, read() for every kind of file (the forms of
--- slugs and languages, the most problems, a slug twice, a FIFO, a file too large), open_problem (and the problem
--- list of another version, a FIFO or too large; a solution file there before a failed open; an answer naming the
--- problem in a form that is not opened, by every way leetcode.nvim opens one), taking the record (the Exit button,
--- :Leet exit, Neovim quitting, none open, a failing hook, a write that fails, a record that cannot be read, more
--- problems than a record holds, json_file.write's sync, planted symlinks and directory), and the button (signed
--- out, no record, a damaged one, order and current tab, the stop at the first failed request, the question above
--- ASK_ABOVE, the picker).
---   tests/run.sh leetcode_resume
--- prints "ok: N checks", or what failed and exits with 1. Run it after changing those files, and before you keep
--- an update of leetcode.nvim in lazy-lock.json: plugin.lua uses parts of the plugin that are not its API.
--- Nothing here reaches the network: LeetCode is the stand-in of tests/leetcode_stub.lua, which serves the problems
--- of `lc.questions` by slug; the problem-list cache is written with the plugin's own writer. vim.fn.confirm and the
--- plugin's language picker are stand-ins where the test answers them.
--- Left to check by hand: "Last Session" on the home page against real LeetCode (each problem fetched once, the
--- description and console there, the solutions in their languages, the tab of the current one shown); quitting
--- Neovim with problems open (:qa) and resuming in a new Neovim.
+-- lua/user/leetcode/plugin.lua: the problem-list cache, open_problem, the close-all hook and the menu's buttons.
+--   bash tests/run.sh leetcode_resume
+-- Run it after changing those files, and before keeping an update of leetcode.nvim in lazy-lock.json: plugin.lua
+-- uses parts of the plugin that are not its API.
 
 local here = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))
 local harness = dofile(here .. "/harness.lua")

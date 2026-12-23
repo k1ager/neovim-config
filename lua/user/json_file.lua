@@ -1,7 +1,4 @@
--- A JSON object kept in a file, written whole or not at all: the AI chosen (lua/user/ai/state.lua), the AI
--- settings (lua/user/ai/settings.lua) and the last LeetCode session (lua/user/leetcode/last_session.lua, which
--- writes with `write` but reads its file itself, with `read_text`: `read` cannot tell a missing file from a
--- damaged one). `read_text` also serves leetcode.nvim's problem-list cache (lua/user/leetcode/plugin.lua).
+-- A JSON object kept in a file, written whole or not at all.
 local bit = require "bit"
 
 local M = {}
@@ -10,7 +7,8 @@ local PRIVATE_FILE, PRIVATE_DIR = 384, 448 -- 0600, 0700
 -- 0666 and 0755, less the umask: the modes Neovim gives any file and directory it makes
 local SHARED_FILE, SHARED_DIR = 438, 493
 
---- The JSON object in the file `path`: an empty table when there is no file or it holds anything else.
+--- The JSON object in the file `path`: an empty table when there is no file or it holds anything else. It cannot
+--- tell a missing file from a damaged one: `read_text` is for the caller that must.
 function M.read(path)
   local ok, lines = pcall(vim.fn.readfile, path)
   local decoded, data = pcall(vim.json.decode, ok and table.concat(lines, "\n") or "")

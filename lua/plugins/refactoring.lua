@@ -1,6 +1,5 @@
--- refactoring.nvim. Extract and the debug prints are operators: in normal mode they wait for a motion
--- (`<Leader>re` then `ip`; `_` is the current line), in visual mode they take the selection. The keys are not
--- set in select mode, where a space typed over a snippet placeholder would start them.
+-- refactoring.nvim. Extract and the debug prints are operators: a motion in normal mode, the selection in visual mode.
+-- The keys are not set in select mode, where a space typed over a snippet placeholder would start them.
 
 local function refactor(name)
   return function() return require("refactoring")[name]() end
@@ -9,9 +8,8 @@ local function debug_operator(name, suffix)
   return function() return require("refactoring.debug")[name]() .. (suffix or "") end
 end
 
--- Inline variable/function, started from the definition. From a usage, basedpyright answers the references
--- request without the requested position, not without the declaration, so refactoring.nvim deletes the
--- definition and never replaces the usage. Jumping to the definition first works for every language server.
+-- Inline starts from the definition: from a usage, basedpyright answers the references request without the requested
+-- position, not without the declaration, so refactoring.nvim deletes the definition and never replaces the usage.
 local function inline_from_definition(name)
   return function()
     -- refactoring.nvim only ships the queries inline_func needs for some languages (currently only Lua)

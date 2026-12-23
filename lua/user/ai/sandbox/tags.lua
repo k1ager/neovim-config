@@ -13,10 +13,10 @@ local spell_out = Text.spell_out
 local address_problem = Checks.address_problem
 
 --- `text` without what gives a chat nothing: fenced code blocks and the lines of the selection the chat was
---- opened with (`selection`). Whoever wrote pasted or selected code must not hand the chat tools (@{name}) or
---- buffers (#{name}). Selection lines are matched one by one (the chat buffer re-flows blank lines) and never
---- close a fence, so a selection with "```" in it cannot end the block it was put in. Errs towards giving
---- nothing, in every message of the chat: a block typed later is not closed by such a line either.
+--- opened with (`selection`): whoever wrote pasted or selected code must not hand the chat tools or buffers.
+--- Selection lines are matched one by one (the chat buffer re-flows blank lines) and never close a fence, so
+--- a selection with "```" in it cannot end the block it was put in. Errs towards giving nothing, in every
+--- message of the chat: a block typed later is not closed by such a line either.
 local function typed(text, selection)
   local selected = {}
   if type(selection) == "string" then
@@ -132,9 +132,8 @@ end
 
 --- The tags out of `found` (the ones in a message) that `chat` gets what they stand for: the ones the user
 --- has given it before, and after a question the rest. What was typed and what only reads as typed (pasted
---- text; a file's path, a diagnostic or a line of a diff that a command of CodeCompanion put into the message)
---- look the same from here: the question is what tells them apart.
---- `tools`: for the tags of tools, the tools each one stands for.
+--- text, a path or a diff that CodeCompanion put into the message) look the same from here: the question is
+--- what tells them apart. `tools`: for the tags of tools, the tools each one stands for.
 local function user_gives(chat, found, question, notes, tools)
   local given = tags_given(chat)
   local in_use = type(chat) == "table" and vim.tbl_get(chat, "tool_registry", "in_use")
@@ -231,10 +230,9 @@ local function typed_only(tags_in, question)
 end
 
 --- Why the link `link` of a message ({ destination, markdown }) attaches nothing to `chat`, or nil when it
---- does; "" when there is nothing to say about it. CodeCompanion attaches the file or fetches the page that
---- any link in a submitted message points to: `[x](~/.aws/credentials)` in text that was pasted, or in code
---- that was selected, would send that file to the provider. A file is attached when the file tools may read
---- it, a page after a question that shows its address, and nothing that the selection brought along.
+--- does; "" when there is nothing to say about it. CodeCompanion attaches any file or page that a link in a
+--- submitted message points to. A file is attached when the file tools may read it, a page after a question
+--- that shows its address, and nothing that the selection brought along.
 local function link_problem(chat, link)
   local destination = type(link) == "table" and link.destination
   if type(destination) ~= "string" or destination == "" then return "" end

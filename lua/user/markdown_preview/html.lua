@@ -37,13 +37,12 @@ local OWN_TAGS = set "svg path"
 local OWN_ATTRS = set "viewBox d"
 
 -- Where an address may lead: the schemes it may have. An address without a scheme leads to a file of this
--- machine. A file named .desktop is refused, since Firefox reads one as a link to the address written in it; a
--- symbolic link to one under another name is not seen here, so for a picture the policy (page.lua) is the only
--- guard then. A picture is a file of this machine and nothing else, so no page asks another machine for
--- anything. To allow remote pictures, give `src` the schemes http and https here, and name them in `img-src` of
--- the policy in page.lua. `srcset` and <source> are not listed above: Firefox asks for the pictures of a
--- `srcset` whatever the policy says, so nothing but this file would guard them, and a <picture> shows its <img>
--- without them.
+-- machine. A picture is a file of this machine and nothing else, so no page asks another machine for anything:
+-- to allow remote pictures, give `src` http and https here and name them in `img-src` of the policy in page.lua.
+-- A file named .desktop is refused: Firefox reads one as a link to the address written in it. A symbolic link to
+-- one under another name is not seen here, so for a picture the policy (page.lua) is the only guard then.
+-- `srcset` and <source> are not listed above: Firefox asks for the pictures of a `srcset` whatever the policy
+-- says, so nothing but this file would guard them, and a <picture> shows its <img> without them.
 local ADDRESSES = { href = set "http https mailto", src = set "" }
 
 local NAMED = { amp = "&", lt = "<", gt = ">", quot = '"', apos = "'" }
@@ -74,8 +73,7 @@ end
 -- around an address and the tabs and line breaks inside it before it looks for the scheme, so they are dropped
 -- here first: `java\tscript:` must not pass as a relative address. It also reads a backslash as a slash.
 local function address(value, schemes)
-  -- (the last character that stays is found from the end: a pattern that ends in `+$` tries every run of
-  -- spaces, and takes half a minute for 100,000 of them)
+  -- (the last character that stays is found from the end: a pattern that ends in `+$` tries every run of spaces)
   local first = value:find "[^%z\1-\32]"
   local url = first and value:match("^.*[^%z\1-\32]", first):gsub("[\t\n\r]", "") or ""
   -- An address that starts with a host (//host/x) takes the scheme of its page: https on github.com, but
@@ -83,8 +81,7 @@ local function address(value, schemes)
   if url:find "^[/\\][/\\]" then url = "https://" .. url:sub(3) end
   local scheme = url:match "^(%a[%w+.-]*):"
   if scheme and not schemes[scheme:lower()] then return nil end
-  -- (any part of the path, which is what stands before ? or #, may end in .desktop: Firefox follows
-  -- `v.desktop/` and `v.desktop/x/..` to the file as well)
+  -- (any part of the path may end in .desktop: Firefox follows `v.desktop/` and `v.desktop/x/..` to the file too)
   if not scheme and (vim.uri_decode(url:match "^[^?#]*"):lower() .. "/"):find "%.desktop[/\\]" then return nil end
   return url
 end
@@ -127,8 +124,8 @@ local function allowed(tag, attrs)
     if ADDRESSES[name] then value = address(value, ADDRESSES[name]) end
     if ATTRS[name] and value then kept[name] = value end
   end
-  -- cmark-gfm marks the list of footnotes with this class. Every other class goes: the document's own, and
-  -- cmark-gfm's `footnote-ref` and `footnote-backref`, by which the stylesheet draws nothing.
+  -- cmark-gfm marks the list of footnotes with this class. Every other class goes, the document's own among
+  -- them, and cmark-gfm's `footnote-ref` and `footnote-backref`, by which the stylesheet draws nothing.
   if kept.class ~= "footnotes" then kept.class = nil end
   -- the only <input> GitHub shows is the box of a task list
   if tag == "input" and kept.type ~= "checkbox" then return nil end

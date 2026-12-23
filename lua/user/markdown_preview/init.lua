@@ -1,7 +1,5 @@
--- <Leader>gm in a Markdown buffer (plugins/markdown.lua): the buffer as github.com would show it, as a page of
--- its own in the browser. Nothing of the text leaves this machine: cmark-gfm, the public release of GitHub's
--- parser, reads it here, github.lua adds what github.com adds to that parser's HTML, and the treesitter of a
--- Neovim started for it colours the code (code.lua).
+-- The buffer as github.com would show it, as a page of its own in the browser. Nothing of the text leaves this
+-- machine: cmark-gfm, the public release of GitHub's parser, runs here.
 local code = require "user.markdown_preview.code"
 local github = require "user.markdown_preview.github"
 local html = require "user.markdown_preview.html"
@@ -9,8 +7,7 @@ local page = require "user.markdown_preview.page"
 
 local M = {}
 
--- GitHub's extensions; --unsafe keeps the HTML a file has in it (logos, badges, <details>), which html.lua then
--- reduces to what GitHub allows.
+-- GitHub's extensions; --unsafe keeps the HTML a file has in it, which html.lua then reduces to what GitHub allows.
 local CMARK = { "cmark-gfm", "--unsafe", "--github-pre-lang" }
 for _, extension in ipairs { "footnotes", "table", "strikethrough", "autolink", "tagfilter", "tasklist" } do
   vim.list_extend(CMARK, { "-e", extension })
@@ -19,8 +16,7 @@ local SECONDS = 10
 local TITLE = "Markdown preview"
 
 --- What the program `cmd` writes when it is given `input`, or nil and why there is none: it is not installed,
---- does not finish within SECONDS, is ended by a signal or exits with an error. cmark-gfm and the Neovim that
---- colours the code (code.lua) are run by it.
+--- does not finish within SECONDS, is ended by a signal or exits with an error.
 ---@param cmd string[]
 ---@param input string
 ---@return string? output

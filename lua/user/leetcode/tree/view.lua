@@ -1,22 +1,13 @@
--- Which tree \ shows, and where the LeetCode view goes. In a LeetCode tab (the menu's or a problem's) \ shows the
--- Problems view (tree/init.lua), elsewhere neo-tree's Files as before; after <CR> in the view has gone to another
--- tab, the view is shown there too, without the focus.
+-- Which tree \ shows, and where the LeetCode view goes: the Problems view in a LeetCode tab, neo-tree's Files
+-- elsewhere.
 --
--- The view never outlives the window that makes its tab a LeetCode tab, its "anchor": a problem's solution window,
--- or the menu's. leetcode.nvim closes a problem's windows one by one, some of them later in scheduled callbacks
--- and some while another tab is current; neo-tree's close_if_last_window (on in AstroNvim) looks only at the
--- current tab when a window closes, and then quits (q!) whatever window is current, or splits a modified buffer
--- into that tab. With the view gone first it never acts on a LeetCode tab:
---   - LeetCode left (:Leet exit, the menu's Exit): every view goes before leetcode.nvim closes anything
---     (close_all_trees, a hook before its close-all);
---   - an anchor closing (WinClosed, by any command, from any tab): its tab's trees go before neo-tree's own handler
---     runs (on_win_closed; lua/plugins/leetcode.lua defines it at startup, so it comes first). AstroNvim remakes
---     it after neo-tree's on :AstroReload: from then on the view does not open (cleanup_runs_first);
---   - closing an anchor that would leave only trees in the current tab: the trees go before the close starts
---     (before_anchor_closes, from QuitPre and from solutions.close), as closing them from inside WinClosed would
---     abort the command with E855. <C-w>c, :close and a typed :bdelete there still end right, with that message.
--- Required at startup by the key and the autocommands (lua/plugins/astrocore.lua, lua/plugins/leetcode.lua): it
--- requires neo-tree only inside functions, and outside LeetCode it loads neither neo-tree nor leetcode.nvim.
+-- The view never outlives the window that makes its tab a LeetCode tab, its "anchor" (a problem's solution window, or
+-- the menu's): neo-tree's close_if_last_window (on in AstroNvim) looks only at the current tab when a window closes,
+-- and then quits (q!) whatever window is current, or splits a modified buffer into that tab. With the view gone
+-- first it never acts on a LeetCode tab: close_all_trees, on_win_closed (made at startup, so before neo-tree's
+-- handler) and before_anchor_closes see to that.
+-- Required at startup: it requires neo-tree only inside functions, and outside LeetCode it loads neither neo-tree
+-- nor leetcode.nvim.
 local plugin = require "user.leetcode.plugin"
 
 local M = {}
@@ -42,7 +33,8 @@ local function is_anchor(win)
 end
 
 --- Whether the cleanup's WinClosed autocommand runs before neo-tree's, as the view needs, or neo-tree has none.
---- Neovim runs an event's autocommands in the order they were made, and lists them in that order.
+--- Neovim runs an event's autocommands in the order they were made, and lists them in that order; AstroNvim makes
+--- the cleanup's again on :AstroReload, after neo-tree's.
 ---@return boolean
 function M.cleanup_runs_first()
   local mine, theirs
@@ -60,7 +52,6 @@ local function may_open()
   return false
 end
 
--- Whether the current tab shows the view.
 local function view_shown()
   return vim
     .iter(vim.api.nvim_tabpage_list_wins(0))
@@ -105,7 +96,7 @@ function M.close_all_trees()
 end
 
 --- Before the anchor `win` closes: when its tab is current and only trees (and floating windows) are there beside
---- it, closes the trees now.
+--- it, closes the trees now (from inside WinClosed that would abort the command with E855).
 ---@param win integer
 function M.before_anchor_closes(win)
   local tab = vim.api.nvim_win_get_tabpage(win)

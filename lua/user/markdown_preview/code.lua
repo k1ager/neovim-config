@@ -1,8 +1,6 @@
--- Colours code blocks as GitHub does: Neovim's treesitter finds what each piece of the code is, and the tables
--- here name the class of GitHub's stylesheet (`pl-*`) that draws such a piece. The treesitter is that of a
--- Neovim started for the document (colour.lua, beside this file), since nothing inside a Neovim can stop a
--- parser: one may take minutes for a few thousand bytes, and a fault in one ends the Neovim it runs in. `colour`
--- asks that Neovim, and `draw` is what it runs.
+-- Colours code blocks as GitHub does: treesitter finds what each piece of the code is, and the tables here name
+-- the class of GitHub's stylesheet (`pl-*`) that draws it. It runs in a Neovim of its own (colour.lua), since
+-- nothing inside a Neovim can stop a parser that runs for minutes, and a fault in one ends the Neovim it runs in.
 local html = require "user.markdown_preview.html"
 
 local M = {}
@@ -142,8 +140,8 @@ local function blocks_among(tokens)
     local name = pre.tag == "pre" and pre.attrs.lang and pre.attrs.lang:lower()
     if name and code and code.tag == "code" and text and text.text and last and last.close == "code" then
       local source = html.decode(text.text)
-      -- The text is written anew from the code, so only a text that comes back as it was is a block. What
-      -- cmark-gfm writes for a fence does; one written as HTML in another way (`&copy;`, a bare quote) does not.
+      -- The text is written anew from the code, so only one that comes back as it was is a block: what cmark-gfm
+      -- writes for a fence does, `&copy;` or a bare quote does not.
       if html.encode(source) == text.text then
         found[#found + 1] = { at = index + 2, language = PARSERS[name] or name, code = source }
       end

@@ -1,7 +1,6 @@
--- How the AI actions reach the providers in lua/user/ai/providers.lua: one streaming chat-completions request
--- (OpenAI's protocol, which they all speak), text in and text out, as lua/user/ai/claude.lua does for Claude.
--- These APIs report trouble in several ways (an HTTP error, an error inside the stream while the status stays
--- 200, a finish reason other than "stop", a stream that just ends): `info.error`, with stream.post.
+-- How the AI actions reach the providers of lua/user/ai/providers.lua: one streaming chat-completions request
+-- (OpenAI's protocol, which they all speak), text in and text out. Every way these APIs report trouble ends in
+-- `info.error`, through `post` in lua/user/ai/stream.lua.
 local M = {}
 
 local stream = require "user.ai.stream"

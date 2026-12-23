@@ -1,11 +1,5 @@
--- The file tree's keys. <Leader> lists only the tree's own keys, the same in every file source (Files, Bufs, Git),
--- each acting on the row under the cursor; the global <Leader> keys are hidden here (user/hidden_keys.lua).
--- Everything that changes the repository is on <Leader>g (user/git.lua, user/git_prompts.lua,
--- user/git_commit.lua): a file buffer's Git keys only look. The LeetCode tabs' Problems view is a source of its own,
--- outside the selector, whose only <Leader> key is <Leader>x and whose other keys are its own
--- (user/leetcode/tree/init.lua, added after this file's options).
--- A key set to false is one that neo-tree or AstroNvim maps. neo-tree 3.42 compares these keys as written (its
--- normalize_mappings never finds the table), so each is spelled as neo-tree's defaults.lua spells it.
+-- The file tree's keys. A key set to false is one that neo-tree or AstroNvim maps. neo-tree compares these keys as
+-- written (its normalize_mappings never finds the table), so each is spelled as neo-tree's defaults.lua spells it.
 
 --- <Tab> in visual mode, in a source that can select rows. neo-tree maps a visual mode key only as the twin of the
 --- same key's normal mode command (<Tab>: the next source), and hands the twin the rows selected earlier as well:
@@ -45,7 +39,6 @@ local function repository_changed()
   vim.cmd.checktime()
 end
 
---- The repository a tree shows, as user/git.lua, user/git_prompts.lua and user/git_commit.lua take it.
 ---@param state neotree.State
 ---@return user.git.Repository
 local function repository(state) return { dir = state.path, on_change = repository_changed } end

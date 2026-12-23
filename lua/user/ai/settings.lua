@@ -1,5 +1,4 @@
--- <Leader>AS: the AI settings (OpenCode's chat agent, chat rules, project rules, tags in a message, tool
--- sandbox), and their store.
+-- <Leader>AS: the AI settings window, and the store behind it.
 -- Values live in stdpath("state")/ai_settings.json, not in the configuration: they are per machine. Only
 -- values that differ from the defaults are stored, unknown keys are kept for other checkouts, and every value
 -- is validated when read, so a damaged file only means the defaults.
@@ -18,8 +17,8 @@ local schema = {
     default = "lean",
     valid = function(v) return v == "lean" or v == "full" end,
   },
-  -- ask: a tag in a chat message (@{tool}, #{context}) that is new to the chat gives it something only after
-  -- a question; off: it counts as typed (lua/user/ai/sandbox/tags.lua)
+  -- ask: a tag that is new to the chat gives it something only after a question; off: it counts as typed
+  -- (lua/user/ai/sandbox/tags.lua)
   tag_question = {
     default = "ask",
     valid = function(v) return v == "ask" or v == "off" end,

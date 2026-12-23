@@ -1,9 +1,8 @@
 -- The test keys inside the whole configuration: a <Leader>T key that starts a run or a watch also opens neotest's
 -- summary, and still runs what the neotest pack mapped to it (lua/plugins/neotest.lua).
---   tests/run.sh neotest_keys
+--   bash tests/run.sh neotest_keys
 -- Run it after changing that file and after an update of AstroCommunity or neotest: the keys are the pack's, the
--- summary and its window are neotest's. The functions of neotest that the keys call are stand-ins here, so no test
--- process starts: a run with a real adapter is left to check by hand.
+-- summary and its window are neotest's.
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 harness.whole_config()

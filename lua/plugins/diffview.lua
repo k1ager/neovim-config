@@ -1,6 +1,5 @@
 -- diffview.nvim: side-by-side git diffs and file history.
 -- Loaded on demand by its commands and the mappings below (the community module loads it in every git file).
--- Enter on a commit in the commit pickers (<Leader>gc, <Leader>gC) opens it here as well (plugins/snacks.lua).
 
 local function toggle()
   if require("diffview.lib").get_current_view() then
@@ -12,8 +11,8 @@ end
 
 local close = { "n", "q", "<Cmd>DiffviewClose<CR>", { desc = "Close diffview" } }
 
---- Diffview only looks: what changes the repository is done from the file tree (plugins/neo-tree.lua). These take
---- out its panel keys that stage, unstage and restore files.
+--- Diffview only looks: what changes the repository is done from the file tree. These take out its panel keys that
+--- stage, unstage and restore files.
 ---@param keys string[]
 local function without(keys)
   return vim.tbl_map(function(lhs) return { "n", lhs, false } end, keys)

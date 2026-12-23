@@ -1,7 +1,4 @@
--- <Leader>As: the windows that swap the AI and connect a provider. Each provider has one row; one with more
--- than one connection (Claude: the Claude Code login, an API key) opens them as a window of its own, and
--- OpenCode opens the providers it has models of. Claude is connected by a wizard (login, chat bridge, API key),
--- the providers of providers.lua with a key that is checked with the provider, and OpenCode's in OpenCode.
+-- <Leader>As: the windows that swap the AI and connect a provider, and Claude's setup wizard.
 local M = {}
 
 local chat = require "user.ai.chat"

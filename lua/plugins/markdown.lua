@@ -1,5 +1,4 @@
--- <Leader>gm in a Markdown buffer shows the buffer in the browser as github.com would show it
--- (lua/user/markdown_preview/). The key is among the Git keys of <Leader>g, and in Markdown buffers only.
+-- <Leader>gm shows the buffer in the browser as github.com would show it, in Markdown buffers only.
 
 ---@type LazySpec
 return {

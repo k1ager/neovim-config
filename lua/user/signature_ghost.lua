@@ -1,12 +1,5 @@
--- Signature ghost text: shows the parameters of a function (with their default values) as ghost text, e.g.
---   ipaddress.ip_netw<Tab>                   -> ip_network|(address, strict=True)    (completion menu selection)
---   ipaddress.ip_network("10.0.0.0/8"|)      -> , strict=True                         (inside the call)
--- <M-s> inserts it as a snippet: every parameter is a placeholder (defaults pre-filled); <M-s> again (or <Tab>
--- when the completion menu is closed) jumps to the next one.
--- Inside a call, the data comes from signature help (`textDocument/signatureHelp`); for the selected completion
--- item, from the signature in its documentation (`completionItem/resolve`).
--- Off by default: <Leader>uG toggles it (everywhere, for the session), together with the inlay hints.
--- Hooked up per buffer in plugins/astrolsp.lua.
+-- Ghost text with the parameters of a function (defaults included): all of them after the name of the selected
+-- completion item, and the ones still missing inside a call.
 local M = {}
 
 local api = vim.api
@@ -61,9 +54,8 @@ local function call_text(buf, row, col)
   end
 end
 
--- Parameter text -> { name, default } or { marker = "/" | "*" | "*args" | "**kwargs" }. Looks like
--- `strict: bool = True` (Python), `strict: boolean` (Lua/TS), `options?: Options` (TS), `strict: bool` (Rust).
--- `type_first`: `int count = 0` (C, C++, Java), where the name is the last word of the declaration.
+-- Parameter text -> { name, default } or { marker = "/" | "*" | "*args" | "**kwargs" }. `type_first` is for
+-- `int count = 0` (C, C++, Java), where the name is the last word of the declaration.
 local function parse_param(label, type_first)
   label = vim.trim(label)
   if label == "/" or label == "*" then return { marker = label } end
@@ -220,14 +212,12 @@ local function call_params(source, name, verbatim, named)
 end
 
 -- Parameters of a completion item, from the first of these that has them:
---   * the snippet it inserts, when that spells out the arguments: rust-analyzer's `greet(${1:name})$0`, gopls's
---     `Sprintf(${1:format string}, ${2:a ...any})`, clangd's `add(${1:int a}, ${2:int b})`. None of them puts the
---     signature in the documentation (the first code block of a Rust item is a usage example). The placeholders
---     are shown as the server wrote them: whether the name comes first differs per language.
+--   * the snippet it inserts, when that spells out the arguments (rust-analyzer, gopls, clangd): none of them puts the
+--     signature in the documentation. The placeholders are shown as written: whether the name comes first differs
+--     per language.
 --   * the signature in the first code block of its documentation (basedpyright; this one has the defaults)
---   * its detail, where the signature follows the name (vtsls's `function greet(u: User, loud?: boolean): string`,
---     which also starts with things like `(method) `)
---   * its label (lua_ls's `nvim_buf_set_lines(buf, start, ...)`)
+--   * its detail, where the signature follows the name (vtsls)
+--   * its label (lua_ls)
 local function item_params(item)
   local name = vim.pesc((item.filterText or item.label):match "^[%w_.:$]+" or "")
   local snippet = item.insertTextFormat == 2 and (item.textEdit and item.textEdit.newText or item.insertText)

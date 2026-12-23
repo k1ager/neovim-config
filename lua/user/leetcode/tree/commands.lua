@@ -1,6 +1,5 @@
--- The commands of the LeetCode view's keys (tree/init.lua maps them): <CR> on a problem's row goes to it, or opens
--- it as a LeetCode problem; <Leader>x closes an open one. The rest are neo-tree's own, copied one by one so that
--- nothing else comes with them: no selection (so no visual <Tab>), no file commands.
+-- The commands of the LeetCode view's keys. neo-tree's own are copied one by one so that nothing else comes with
+-- them: no selection (so no visual <Tab>), no file commands.
 local cc = require "neo-tree.sources.common.commands"
 local plugin = require "user.leetcode.plugin"
 

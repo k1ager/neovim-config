@@ -1,7 +1,5 @@
--- Where :Leet exit (and the menu's Exit) leaves you: in the tab :Leet was run from; when that tab has been closed,
--- in another tab outside LeetCode; when none is left, on the dashboard in a new tab. Neovim never quits:
--- plugin.never_standalone makes leetcode.nvim always start in a tab of its own, so that its exit closes its tabs
--- instead of running `qa!`.
+-- Where :Leet exit (and the menu's Exit) leaves you. Neovim never quits: plugin.never_standalone makes
+-- leetcode.nvim always start in a tab of its own, so that its exit closes its tabs instead of running `qa!`.
 local buffers = require "user.leetcode.buffers"
 local plugin = require "user.leetcode.plugin"
 

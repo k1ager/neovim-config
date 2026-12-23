@@ -1,5 +1,5 @@
--- Go, on top of the AstroCommunity go pack: imports organized with the format on save (plugins/astrolsp.lua),
--- golangci-lint, gopher.nvim on <Leader>G, and the debugger loaded on its first key, not on every Go buffer.
+-- Go, on top of the AstroCommunity go pack: imports organized with the format on save, golangci-lint, gopher.nvim on
+-- <Leader>G, and the debugger loaded on its first key.
 
 local function is_gopls(client) return client.name == "gopls" end
 
@@ -110,8 +110,7 @@ return {
       end
     end,
   },
-  -- The pack loads nvim-dap-go, and with it the debugger stack, on every Go buffer: load it with nvim-dap, on
-  -- the first debug key (as for Python, plugins/dap.lua).
+  -- The pack loads nvim-dap-go, and with it the debugger stack, on every Go buffer: it loads with nvim-dap instead.
   {
     "leoluz/nvim-dap-go",
     ft = function() return {} end, -- drop the pack's `ft = "go"` trigger

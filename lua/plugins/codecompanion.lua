@@ -1,15 +1,10 @@
--- CodeCompanion (imported from AstroCommunity in community.lua): the chat <Leader>AC opens for every AI but
--- Claude through the Claude Code login, which gets Claude Code itself (lua/user/ai/chat.lua, `open_chat`). The
--- other <Leader>A actions talk to the provider directly, without CodeCompanion (lua/user/ai/).
--- The chat uses the AI chosen with <Leader>As: a model of OpenCode's (through `opencode acp`), Claude, or
--- another provider's model (lua/user/ai/providers.lua).
--- The chat's tools are sandboxed by lua/user/ai/sandbox/ (docs/ai-sandbox.md); when that cannot be put in
--- place the chat starts without tools (`locked_down` below). Claude Code and OpenCode run tools of their own,
--- under their own rules: OpenCode's chat has none unless <Leader>AS gives it OpenCode's agent.
+-- CodeCompanion: the chat of <Leader>AC (`open_chat` in lua/user/ai/chat.lua), its adapters, tools and rules.
+-- The chat's tools are sandboxed by lua/user/ai/sandbox/; when that cannot be put in place the chat starts
+-- without tools (`locked_down` below). Claude Code and OpenCode run tools of their own, under their own rules.
 
 -- The server-side tools of CodeCompanion's adapters, switched off in the options below and in `locked_down()`.
--- They run at the provider: past the sandbox and without asking, and the web tools among them would take the
--- place of the chat's own, which ask first. (tests/ai_sandbox.lua fails when an adapter has tools and no entry.)
+-- They run at the provider, past the sandbox and without asking, and the web ones would replace the chat's own,
+-- which ask first. tests/ai_sandbox.lua fails when an adapter has tools and no entry.
 local server_tools = {
   anthropic = { "code_execution", "memory", "web_fetch", "web_search" },
   gemini = { "web_search" },
@@ -41,10 +36,9 @@ end
 local own_files = { clientCapabilities = { fs = { readTextFile = false, writeTextFile = false } } }
 
 -- For the Claude Code chat, whatever else is set: Claude Code reads ~/.claude/CLAUDE.md and the project's
--- CLAUDE.md files by itself, which is not for the editor's chat (see `rules` below), and its files are under
--- ~/.claude/settings.json (sandbox, Read() deny rules).
--- It does not get the other providers' API keys either, where they are in the environment: for the process
--- it runs in they are empty. (An empty value has to come from a function: CodeCompanion looks a string up.)
+-- CLAUDE.md files by itself, which is not for the editor's chat (see `rules` below). It does not get the other
+-- providers' API keys either: for the process it runs in they are empty. (An empty value has to come from a
+-- function: CodeCompanion looks a string up.)
 local function empty() return "" end
 local claude_code = {
   env = {
@@ -57,9 +51,8 @@ local claude_code = {
   parameters = own_files,
 }
 
---- OpenCode's chat (`opencode acp`). What it is started with is put together when a chat starts, so that it
---- follows <Leader>As and <Leader>AS: the model, and the agent `agent()` names (`agents` in
---- lua/user/ai/opencode.lua). Without a model that OpenCode lists no chat starts: OpenCode would answer with
+--- OpenCode's chat (`opencode acp`), started with what <Leader>As and <Leader>AS say at that moment: the model,
+--- and the agent `agent()` names. Without a model that OpenCode lists no chat starts: OpenCode would answer with
 --- another one, and not say so. The API keys in the environment stay: OpenCode's providers can be connected
 --- with them.
 local function opencode_adapter(agent)
@@ -89,9 +82,8 @@ local function opencode_adapter(agent)
   end
 end
 
--- What the chat is left with when its sandbox cannot be put in place (lua/user/ai/sandbox/ does not load, a
--- CodeCompanion update took away what it wraps, or the options below fail): no tools, no rules files, OpenCode
--- with its agent without tools, and <Leader>As leaves it there (`vim.g.ai_chat_locked`). Spelled out here, with
+-- What the chat is left with when its sandbox cannot be put in place: no tools, no rules files, OpenCode with
+-- its agent without tools, and <Leader>As leaves it there (`vim.g.ai_chat_locked`). Spelled out here, with
 -- nothing from lua/user/ that is not asked for under pcall or only when it is used, so that it holds whatever
 -- else is broken: a chat that cannot be given that agent does not start.
 local function locked_down()
@@ -223,22 +215,21 @@ return {
             maps.x[lhs], maps.v[lhs] = map, nil
           end
         end
-        -- <Leader>Ac writes the message of the commit that is being written (lua/user/ai/commit.lua). The chat
-        -- toggle the community module has there is <Leader>AC, and opens the chat of the AI chosen: Claude Code
-        -- or the CodeCompanion chat (lua/user/ai/chat.lua, `open_chat`).
+        -- <Leader>Ac writes the commit message (lua/user/ai/commit.lua): it takes the place of the community
+        -- module's chat toggle, which moves to <Leader>AC as the chat of the AI chosen.
         local chat = { function() require("user.ai").open_chat() end, desc = "AI chat (Claude Code, or CodeCompanion)" }
         maps.n["<Leader>AC"], maps.x["<Leader>AC"] = chat, chat
         maps.x["<Leader>Ac"] = nil
         maps.n["<Leader>Ac"] =
           { function() require("user.ai.commit").open() end, desc = "Write commit message (commit buffer)" }
-        -- <Leader>Ai: prompt the model from inside the buffer (lua/user/ai/inline.lua). It takes the place of
-        -- CodeCompanion's inline assistant (visual <Leader>Aq; the normal-mode key is taken by
-        -- lua/plugins/minuet.lua), which does not show the answer while it is written.
+        -- <Leader>Ai (lua/user/ai/inline.lua) takes the place of CodeCompanion's inline assistant (visual
+        -- <Leader>Aq; the normal-mode key is lua/plugins/minuet.lua's), which does not show the answer while it
+        -- is written.
         local inline = function() require("user.ai.inline").run() end
         maps.n["<Leader>Ai"] = { inline, desc = "Inline prompt (write at cursor)" }
         maps.x["<Leader>Ai"] = { inline, desc = "Inline prompt (rewrite selection)" }
         maps.x["<Leader>Aq"] = nil
-        -- no action palette: every entry in it that works with the local model has its own key
+        -- no action palette: every entry in it that is used here has its own key
         maps.n["<Leader>Ap"], maps.x["<Leader>Ap"] = nil, nil
         maps.n["<Leader>As"] = { function() require("user.ai").select() end, desc = "AI provider and model" }
         maps.n["<Leader>AS"] =
@@ -299,7 +290,6 @@ return {
         },
         adapters = {
           http = {
-            -- Claude with an API key ($ANTHROPIC_API_KEY or the system keyring) and the model chosen in <Leader>As
             anthropic = function()
               local claude = require "user.ai.claude"
               -- What the models can do, asked from the API in place of CodeCompanion (`chat_models` in
@@ -333,9 +323,8 @@ return {
                 vim.tbl_extend("error", claude_code, {
                   commands = { default = { path }, yolo = { path, "--yolo" } },
                   -- the model chosen in <Leader>As, by the name Claude Code lists it under ("fable", "opus",
-                  -- ...), asked for when a chat's session starts. A model Claude Code does not offer this login
-                  -- is not asked for: the chat then runs Claude Code's default model, and only CodeCompanion's
-                  -- log says so.
+                  -- ...), asked for when a chat's session starts. One this login does not offer is not asked
+                  -- for: the chat runs Claude Code's default model, and only CodeCompanion's log says so.
                   defaults = { session_config_options = { model = function() return ai.claude_model() end } },
                 })
               )
@@ -343,13 +332,10 @@ return {
           },
         },
         -- Instructions that go along with every chat. CodeCompanion's own groups (~/.claude/CLAUDE.md, the
-        -- project's CLAUDE.md/AGENTS.md/.cursorrules/...) are written for agents with large contexts, fill a
-        -- context of 8k before the conversation starts and can pull in any file they name: they are not
-        -- attached, and /rules does not offer them. A chat gets the group of the model it talks to
-        -- (lua/user/ai/chat.lua, `rules_group`: asked for each new chat): ai-rules-local.md (keep it short) or
-        -- ai-rules-cloud.md in ~/.config/nvim, and .nvim-ai.md in the project's root (the focused window's
-        -- directory when the chat opens) once you have approved what it says (<Leader>AS opens them, and
-        -- approves: a repository can bring one along).
+        -- project's CLAUDE.md/AGENTS.md/.cursorrules/...) are not attached and /rules does not offer them: they
+        -- fill a context of 8k before the conversation starts and can pull in any file they name. A chat gets the
+        -- group of the model it talks to (`rules_group` in lua/user/ai/chat.lua, asked for each new chat), and
+        -- .nvim-ai.md only once you have approved what it says: a repository can bring one along.
         rules = {
           editor_local = {
             description = "Short instructions for a model with a small context (ai-rules-local.md, .nvim-ai.md)",

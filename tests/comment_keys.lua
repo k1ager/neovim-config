@@ -1,7 +1,7 @@
--- Commenting inside the whole configuration: <Leader>/ is the only comment key. lua/polish.lua moves Neovim's
--- default gc/gcc mappings to <Plug> names and lua/plugins/astrocore.lua points <Leader>/ at those.
---   tests/run.sh comment_keys
--- Run it after changing either file and after a Neovim update: the move depends on Neovim's default mappings.
+-- Commenting inside the whole configuration: <Leader>/ is the only comment key (lua/polish.lua and
+-- lua/plugins/astrocore.lua).
+--   bash tests/run.sh comment_keys
+-- Run it after a Neovim update: lua/polish.lua moves Neovim's default gc/gcc mappings, so it depends on them.
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 harness.whole_config()

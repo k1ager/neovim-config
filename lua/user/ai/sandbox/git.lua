@@ -69,9 +69,8 @@ local function read_git_config(path, into, depth)
   local ok, lines = pcall(vim.fn.readfile, path)
   if not ok then return end
   local at = 1
-  --- The value that starts with `text` as git reads it: quotes taken off wherever they are, `\t` and its
-  --- like, a comment outside quotes left out and the blanks before it too. It goes on in the next line when
-  --- a backslash ends this one (in a value: a comment ends with its line).
+  --- The value that starts with `text` as git reads it (quotes, escapes, a comment outside quotes). It goes on
+  --- in the next line when a backslash ends this one (in a value: a comment ends with its line).
   local function value_of(text)
     local value, quoted, keep = {}, false, 0
     while true do
@@ -135,12 +134,10 @@ local function first_line(path)
   return line ~= "" and line or nil
 end
 
---- The directories the repository with the `.git` at `dot_git` (nil: none) keeps its hooks in, when a
---- configuration names one (core.hooksPath: the repository's own files, yours, the system's, and what they
---- include) and it is not the usual .git/hooks: what is in them runs on `git commit`. Where .git is a file (a
---- linked work tree, a submodule) the configuration is in the directory it names and in that one's
---- `commondir`. All of them count, not only the one that wins: which that is depends on conditions git
---- checks. `top`: the directory a relative one is read from when there is no repository.
+--- The directories that a configuration names as core.hooksPath (the repository's own files, yours, the
+--- system's, and what they include) for the repository with the `.git` at `dot_git` (nil: none): git runs
+--- what is in them on `git commit`. All of them count, not only the one that wins: which that is depends on
+--- conditions git checks. `top`: the directory a relative one is read from when there is no repository.
 --- Also returns the configuration files that those include (resolved): they are configuration like the rest.
 local function hooks_dirs(dot_git, top)
   local function from(dir, path) return vim.fs.normalize(path:find "^/" and path or vim.fs.joinpath(dir, path)) end

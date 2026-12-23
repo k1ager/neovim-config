@@ -1,9 +1,7 @@
--- Tests for Claude Code in a buffer: lua/user/ai/claude_code.lua (how it is started, the keys of its buffer,
--- what happens when it ends), lua/user/ai/claude_links.lua (what <CR> opens) and `open_chat` in
--- lua/user/ai/chat.lua (<Leader>AC: Claude Code or the CodeCompanion chat).
---   tests/run.sh claude_code
--- prints what failed and exits with 1, or "ok". `claude`, the browser and the questions are stand-ins: what
--- to check by hand with the real program is in docs/claude-code.md ("Checks by hand").
+-- Tests for Claude Code in a buffer (lua/user/ai/claude_code.lua, claude_links.lua) and `open_chat` in
+-- lua/user/ai/chat.lua, with stand-ins for `claude`, the browser and the questions.
+--   bash tests/run.sh claude_code
+-- Run it after a change to those files. The real `claude` is not run here, so what only it shows is not tested.
 local uv = vim.uv
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
@@ -51,10 +49,9 @@ local two_lines = base .. "/home/two\nlines.txt" -- (a name that would put a lin
 write(two_lines, { "nor this" })
 assert(uv.fs_symlink(two_lines, project .. "/link2.txt"))
 
--- `claude`: how it was started, what is on its screen, then every byte it is sent. $CLAUDE_TEST_CHILD has
--- it start another program first: `editor` as Claude Code starts the editor of its Ctrl+G (the terminal is
--- the editor's), `command` as it runs a command that happens to be that editor (it is not), `other` for a
--- program that has the terminal and is not the editor.
+-- `claude`: how it was started, what is on its screen, then every byte it is sent. $CLAUDE_TEST_CHILD has it
+-- start another program first: `editor` (the editor of its Ctrl+G: it has the terminal), `command` (a command
+-- that happens to be that editor: it has not), `other` (a program that has the terminal and is not the editor).
 write(base .. "/bin/claude", {
   "#!/bin/sh",
   "{",

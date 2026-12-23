@@ -1,10 +1,7 @@
--- The last LeetCode session: the problems that were open when LeetCode was last left (:Leet exit, the menu's
--- Exit) or Neovim quit with it open, kept in stdpath("state")/leetcode/last_session.json, and the menu's button
--- "Last Session" (l), which reopens them as LeetCode problems (description, console) in their languages and ends
--- on the one that was current. Only that button asks LeetCode for anything: each problem it reopens is fetched
--- once, synchronously; it stops at the first one that fails (each can block Neovim for seconds, and a refusal
--- predicts the next), and asks first when more than ASK_ABOVE would be fetched, as LeetCode's terms forbid bulk
--- fetching.
+-- The last LeetCode session: the problems open when LeetCode was last left, and the menu's "Last Session" button
+-- that reopens them. Only that button asks LeetCode for anything: each problem it reopens is fetched once,
+-- synchronously; it stops at the first one that fails (each can block Neovim for seconds, and a refusal predicts
+-- the next), and asks first when more than ASK_ABOVE would be fetched, as LeetCode's terms forbid bulk fetching.
 --
 -- The record, written whole or not at all, readable by the user only:
 --   {"version":1,"problems":[{"slug":"two-sum","lang":"python3"}, ...],"current":"two-sum"}

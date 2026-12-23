@@ -1,13 +1,7 @@
--- Claude Code in a buffer: <Leader>AC runs the `claude` program as one terminal buffer in the current window
--- (lua/user/ai/chat.lua, `open_chat`). The prompt is terminal mode; above it the buffer is text with Neovim's
--- own keys.
--- Started with (see `settings`, `environment`, `not_passed`):
---   - reads outside its directory refused; its vim mode off; the main screen, so the conversation stays in
---     the buffer; the terminal's own cursor; links printed as addresses for <CR> and gx
---   - the login, never an API key from Neovim's environment (every command it runs would read it), and no
---     $NVIM (a command it runs could drive this editor)
--- <CR> on a file outside the start directory asks first: opening a file starts what the editor has for its
--- kind. The keys, the behaviour and what to check by hand with the real program: docs/claude-code.md.
+-- Claude Code in a buffer: a terminal buffer started by `open_chat` (lua/user/ai/chat.lua). It starts without
+-- Neovim's API keys, because every command it runs would read them, and without $NVIM, because a command it
+-- runs could drive this editor. <CR> on a file outside the start directory asks first, because opening a file
+-- starts what the editor has for its kind.
 local M = {}
 
 local links = require "user.ai.claude_links"
@@ -37,9 +31,9 @@ local function notify(msg, level) vim.notify(msg, level or vim.log.levels.INFO, 
 
 local function alive() return S.job ~= nil and vim.fn.jobwait({ S.job }, 0)[1] == -1 end
 
---- The window a chat goes in: the current one, unless it is one that keeps its buffer (a float, the file
---- tree, the quickfix list). Then the window the cursor came from, or the first that shows a file; and with
---- none of those, a new one. (Also for the CodeCompanion chat: `open_chat` in lua/user/ai/chat.lua.)
+--- The window a chat goes in: the current one, unless it keeps its buffer (a float, the file tree, the
+--- quickfix list). Then the window the cursor came from, or the first that shows a file; and with none of
+--- those, a new one.
 ---@return integer win, boolean|nil created whether the window was made by this call
 function M.window()
   local function usable(win)
@@ -64,8 +58,8 @@ end
 ----------------------------------------------------------------------------------------------------- <CR>
 
 local function open_address(target, joined)
-  -- an address can read as another one, with what the model has read in it; and one put together from two
-  -- rows is not what either row shows. The question shows it so that it cannot mislead: see `spelled`
+  -- an address can read as another one, with what the model has read in it, and one put together from two
+  -- rows is not what either row shows: the question spells it out so that it cannot mislead (`spelled`)
   local why = {}
   if joined then
     why[#why + 1] = "it was put together from the rows it is broken over (gx opens what is on this row alone)"
@@ -103,7 +97,7 @@ local function open_file(found)
   end
 end
 
---- Open what the cursor is on (docs/claude-code.md; claude_links.lua reads it from the rows).
+--- Open what the cursor is on (claude_links.lua reads it from the rows).
 local function open_target()
   local row, col = unpack(vim.api.nvim_win_get_cursor(0))
   local first = math.max(row - context, 1)
@@ -134,11 +128,10 @@ local function send(keys)
   if alive() then vim.api.nvim_chan_send(S.job, keys) end
 end
 
---- Whether Claude Code has handed the terminal to its editor (Ctrl+G: $VISUAL or $EDITOR, which it starts
---- with the terminal for its input), where the keys taken here for the prompt are the editor's. Read from
---- /proc, as lua/plugins/toggleterm.lua does: Linux only (elsewhere the editor is not seen, and <Esc> in it
---- leaves to normal mode here). An editor that a command of Claude Code's runs is not it: its input is not
---- the terminal.
+--- Whether Claude Code has handed the terminal to its editor (Ctrl+G: $VISUAL or $EDITOR), where the keys taken
+--- here for the prompt are the editor's. Read from /proc, as lua/plugins/toggleterm.lua does: Linux only
+--- (elsewhere the editor is not seen, and <Esc> in it leaves to normal mode here). An editor that a command of
+--- Claude Code's runs is not it: its input is not the terminal.
 local function handed_over()
   if not alive() then return false end
   local pid = vim.fn.jobpid(S.job)
@@ -219,13 +212,11 @@ end
 -- the empty rows at the top of the window: the lines of one mark in the session's buffer
 local filler = { ns = vim.api.nvim_create_namespace "user.ai.claude_code.filler", id = 1 }
 
---- Put the last row Claude Code uses on the last row of the current window, when that shows `buf`
---- (docs/claude-code.md, "The prompt stays at the bottom"): the empty rows under it go below the window, which
---- starts that many rows higher.
---- At the prompt it cannot start higher. There Neovim puts the terminal's first row at the top of the
---- window whenever it looks, and keeps only filler rows above that one ('topfill'): so the rows on top are
---- filler there, and empty. Above the prompt they are the rows of the conversation, and filler only where
---- it has none. (A second window on the session has the filler where the first one's is.)
+--- Put the last row Claude Code uses on the last row of the current window, when that shows `buf`: the empty
+--- rows under it go below the window, which starts that many rows higher. At the prompt it cannot start higher
+--- (Neovim keeps only filler rows above the terminal's first row there), so the rows on top are filler, and
+--- empty; above the prompt they are rows of the conversation, and filler only where it has none. A second
+--- window on the session has the filler where the first one's is.
 local function pin(buf)
   local win = vim.api.nvim_get_current_win()
   if vim.api.nvim_win_get_buf(win) ~= buf then return end
@@ -315,11 +306,10 @@ local function prompt_cursor()
   return #prompt > 0 and table.concat(vim.list_extend(parts, prompt), ",") or nil
 end
 
---- `jobstart` for Claude Code, with the two things that are only said by how Neovim is at that moment. Its
---- environment is Neovim's without the keys of `not_passed`: not set at all, which an empty one may not be
---- the same as to Claude Code. And a terminal is given its cursor when it is made, from 'guicursor', and
---- keeps it (the program can change it; Claude Code does not): this one gets insert mode's, since its
---- prompt is where you type. Both are put back before anything else runs.
+--- `jobstart` for Claude Code, with two things that depend on how Neovim is at that moment. The keys of
+--- `not_passed` are not set at all (an empty one may not be the same to Claude Code), and the terminal is made
+--- with insert mode's cursor, since its prompt is where you type: a terminal keeps the cursor it is made with.
+--- Both are put back before anything else runs.
 local function start(argv, opts)
   local environ, cursor, prompt = vim.fn.environ(), vim.o.guicursor, prompt_cursor()
   for _, name in ipairs(not_passed) do
@@ -389,8 +379,8 @@ local function launch(win, created)
   vim.b[buf].claude_code = true
   keys(buf)
   -- at the prompt Neovim has 'scrolloff' at 0 itself; above it the rows `pin` keeps below the window would
-  -- be scrolled back in to have that many under the cursor. (Set for this buffer in a window, as the
-  -- options of every terminal are: a window has it for the session alone, and gets it with the session.)
+  -- be scrolled back in to have that many under the cursor. (Set for this buffer in this window, as every
+  -- terminal's options are: the window has it for the session alone, and gets it with the session.)
   vim.wo[win][0].scrolloff = 0
   -- when the prompt is entered and left, and when what the terminal shows has changed
   vim.api.nvim_create_autocmd({ "TermEnter", "TextChangedT", "TermLeave" }, {

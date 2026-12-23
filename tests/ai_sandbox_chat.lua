@@ -1,9 +1,8 @@
 -- The AI chat's tool sandbox inside the whole configuration: the options CodeCompanion ends up with, and tool
 -- calls sent through a real chat (tests/ai_sandbox.lua has the rules themselves, without the configuration).
---   tests/run.sh ai_sandbox_chat
--- prints "ok", or what failed and exits with 1. Its chats talk over HTTP, as the ones with CodeCompanion's own
--- tools do, to an adapter that needs no key (CodeCompanion's for Ollama), and never send anything: no model
--- has to be running, and no key is read.
+--   bash tests/run.sh ai_sandbox_chat
+-- Its chats talk over HTTP, as the ones with CodeCompanion's own tools do, to an adapter that needs no key
+-- (CodeCompanion's for Ollama), and never send anything: no model has to be running, and no key is read.
 local uv = vim.uv
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
@@ -11,9 +10,7 @@ harness.whole_config()
 local ok = harness.ok
 
 -- Nothing here reaches the keyring, a provider or Ollama (the harness fails a test that starts `secret-tool` or
--- `curl`). What would ask gets a stand-in: the Anthropic adapter its key (one in the environment is found before
--- the keyring is asked) and the answer to its request for the models (lua/plugins/codecompanion.lua),
--- CodeCompanion the one to its request for Ollama's models (below, once it is loaded).
+-- `curl`): the requests for models are answered here, and the Anthropic adapter finds its key in the environment.
 local fake_key = "sk-ant-not-a-key-of-anyone"
 vim.env.ANTHROPIC_API_KEY = fake_key
 local asked_for_models = {}

@@ -272,8 +272,8 @@ end
 
 --- Why a text search with the arguments `args` cannot run, or nil when it can: it would read a file that is
 --- named like a secret, and what it answers says what is in there (a match or none, pattern by pattern).
---- ripgrep itself lists what the search would read (`--files`, with the call's own pattern): a pattern takes
---- in hidden files and the files git ignores, and only ripgrep knows what one matches. `opts`: the tool's.
+--- ripgrep itself lists what it would read (`--files`, with the call's own pattern: only ripgrep knows what
+--- one matches). `opts`: the tool's.
 local function secret_search(args, opts)
   if vim.fn.executable "rg" ~= 1 then return nil end -- (the tool says so itself)
   local pattern = args.include_pattern
@@ -347,9 +347,9 @@ local function secret_variables()
   return names
 end
 
---- Neovim's temporary directory when srt-ai.json does not hide it from commands, else nil. CodeCompanion hands
---- curl a request's headers there, the API key among them (see `remove_request_headers`), and denyRead names
---- the directory as it is on this machine: a Neovim started with another $TMPDIR has it elsewhere.
+--- Neovim's temporary directory when srt-ai.json does not hide it from commands, else nil. The API key passes
+--- through it (see `remove_request_headers`), and denyRead names the directory as it is on this machine: a
+--- Neovim started with another $TMPDIR has it elsewhere.
 function M.temp_exposed()
   local s = settings()
   local temp = resolve(vim.fs.dirname(vim.fn.tempname()))
@@ -388,10 +388,9 @@ local function sandboxed_command(args)
   return vim.list_extend(run, { srt_path(), "--settings", State.settings_file, "-c", cmd })
 end
 
---- CodeCompanion hands curl a chat request's headers, the API key among them, in a file of Neovim's temporary
---- directory, and removes it only after a request that went well: otherwise the key stays there until Neovim
---- closes. This removes those that are at least `min_age` seconds old (the curl a file was written for has
---- long read it). curl's record of an answer's headers has the same ending and stays: CodeCompanion reads it
+--- Removes the files with a request's headers (the API key is in them) that CodeCompanion left in Neovim's
+--- temporary directory, when they are at least `min_age` seconds old (the curl they were written for has long
+--- read them). curl's record of an answer's headers has the same ending and stays: CodeCompanion reads it
 --- when the request ends (it begins with "HTTP/", or is still empty while the answer is awaited).
 ---@return integer removed
 function M.remove_request_headers(min_age)
@@ -411,8 +410,7 @@ function M.remove_request_headers(min_age)
 end
 
 --- Why the web tools do not go to `url`, or nil when they do: only to a web site by its name. A number, a
---- name without a dot or one that is local by its ending is this machine or its network (a router, a
---- service on localhost), which a page on the web has no business being.
+--- name without a dot or one that is local by its ending is this machine or its network.
 local function address_problem(url)
   local scheme, rest = url:match "^%s*(%a[%w+.-]*)://(.*)$"
   if not scheme then return nil end -- (no address at all: the tool says so itself)

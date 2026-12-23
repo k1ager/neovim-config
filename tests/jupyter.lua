@@ -1,9 +1,7 @@
 -- Notebooks and `# %%` cells inside the whole configuration (lua/plugins/jupytext.lua, lua/plugins/jupyter.lua).
---   tests/run.sh jupyter
--- prints "ok: N checks", or what failed and exits with 1. It needs the jupytext program. Run it after changing
--- either file and after an update of jupytext.nvim, image.nvim or jupytext itself: jupytext.nvim builds the
--- arguments jupytext reads a notebook with, and image.nvim decides which documents it draws in by default.
--- No kernel is started and no image is drawn here: molten and kitty need a check by hand.
+--   bash tests/run.sh jupyter
+-- Run it after an update of jupytext.nvim, image.nvim or jupytext itself: jupytext.nvim builds the arguments
+-- jupytext reads a notebook with, and image.nvim decides which documents it draws in by default.
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 harness.whole_config()

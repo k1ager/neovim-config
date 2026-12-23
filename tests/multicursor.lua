@@ -1,16 +1,17 @@
 -- The keys for Neovim's multiple cursors inside the whole configuration (lua/plugins/multicursor.lua):
 -- <M-j>/<M-k> add a cursor below/above, from Visual mode after one on every line of the selection, and <Esc>
 -- takes them away.
---   tests/run.sh multicursor
--- prints "ok: N checks", or what failed and exits with 1.
--- The keys are typed into a second Neovim (`nvim_input`): Neovim repeats a command at the other cursors when it
--- waits for a key, which it never does for keys that are fed in.
+--   bash tests/run.sh multicursor
+-- Run it after changing that file and after a Neovim update: the cursors are new in Neovim, and what a mapping
+-- may do to them has changed several times.
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 harness.whole_config()
 local ok = harness.ok
 
 local function with_cursors()
+  -- The keys are typed into a second Neovim (`nvim_input`): Neovim repeats a command at the other cursors when it
+  -- waits for a key, which it never does for keys that are fed in.
   local child = vim.fn.jobstart({ vim.v.progpath, "--embed", "--headless", "-i", "NONE" }, { rpc = true })
   local function lua(code, ...) return vim.rpcrequest(child, "nvim_exec_lua", code, { ... }) end
 

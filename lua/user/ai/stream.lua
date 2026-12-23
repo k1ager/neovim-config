@@ -1,12 +1,4 @@
--- What the AI actions share to send a request and to show its answer while it is being written:
---   M.run        a command whose output is the answer as it grows (every backend runs on it)
---   M.decode     JSON text as a table: a line of an answer, an error's body
---   M.transcript a conversation as one prompt, for a backend that takes a single one
---   M.post       a streaming request to an API that takes a key; M.get asks such an API a question, and
---                M.call sends it a request whose answer comes whole
---   M.selection  the rows selected in visual mode, for an action that takes a selection
---   M.region     lines of a buffer that are rewritten as the answer grows (one undo step in the end)
---   M.float      a corner window showing the answer live, for answers that are not written into the buffer
+-- What the AI actions share to send a request and to show its answer while it is being written.
 local M = {}
 
 --- Run `cmd` (`opts` for vim.system: stdin, cwd) and hand every line of its output to `take(state, line)`:
@@ -76,7 +68,7 @@ function M.decode(text)
   if ok and type(data) == "table" then return data end
 end
 
---- One prompt out of `messages` ({ role, content }, ...).
+--- One prompt out of `messages` ({ role, content }, ...), for a backend that takes only one.
 function M.transcript(messages)
   if #messages == 1 then return messages[1].content end
   local parts = { "This is the conversation so far. Reply to the last message.", "" }

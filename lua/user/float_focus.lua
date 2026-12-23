@@ -1,7 +1,6 @@
 -- A float that takes the focus of the windows it covers while it is open: the cursor of a window behind a float
--- is drawn on the float, as if what is typed went there. The message window of a commit is such a float
--- (user/git_commit.lua). A move into a covered window ends in the float; a move out of the float ends in the
--- window used last outside of it, never in one behind it. The file tree and other floats take the focus as always.
+-- is drawn on the float, as if what is typed went there. A move into a covered window ends in the float; a move out
+-- of the float ends in the window used last outside of it, never in one behind it.
 local M = {}
 
 --- The screen cells of a window, its border included: top, left, bottom and right, the last two exclusive.

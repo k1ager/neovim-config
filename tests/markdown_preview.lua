@@ -1,12 +1,7 @@
 -- The Markdown preview inside the whole configuration (lua/user/markdown_preview/, lua/plugins/markdown.lua).
---   tests/run.sh markdown_preview
--- prints "ok: N checks", or what failed and exits with 1. It needs the cmark-gfm program and the treesitter
--- parsers of lua, python, bash, json and markdown (with markdown_inline). Run it after changing those files,
--- after an update of cmark-gfm (the pages are made of the HTML it writes) and after an update of those parsers
--- or their queries (the colours of code are theirs).
--- No browser is started here. That a browser takes the stylesheet's hash for the right one, draws a picture
--- that is a file and asks no other machine for one, and draws an alert, a task list and a key as github.com
--- does, needs a check by hand, in a browser.
+--   bash tests/run.sh markdown_preview
+-- Run it after an update of cmark-gfm (the pages are made of the HTML it writes) and after an update of the
+-- treesitter parsers of lua, python, bash, json and markdown or their queries (the colours of code are theirs).
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 harness.whole_config()
@@ -20,11 +15,8 @@ local preview = require "user.markdown_preview"
 local function press(keys) vim.api.nvim_feedkeys(vim.keycode(keys), "mx", false) end
 local function read(path) return table.concat(vim.fn.readfile(path), "\n") end
 
--- Hostile HTML and, written out by hand, what must be left of it. The rules: a tag that is not listed is gone
--- and what is inside it stays; an attribute that is not listed is gone, and so is an address that is refused;
--- the attributes that stay are in the order of their names, in double quotes, with & < > " encoded; a < that
--- opens no tag and a > in text are encoded; a comment or a declaration is gone; what follows a tag, a quote or
--- a comment that is not closed is gone. An expected text is never made by the code under test.
+-- Hostile HTML and, written out by hand, what must be left of it. An expected text is never made by the code
+-- under test.
 local SANITISED = {
   -- scripts and event handlers
   { [[<script>alert(1)</script>]], "alert(1)" },
@@ -293,10 +285,7 @@ local TASKS = {
   { "<li><input type=checkbox>\n", '<li><input type="checkbox">\n' },
 }
 
--- Headings and, written out by hand, what GitHub names them. The rule: the text of the heading in lower case;
--- of ASCII the letters, the digits, _ and - stay, of the other characters the letters, marks and digits; each
--- space becomes a hyphen, and none is trimmed; a second heading of one name gets -1, the third -2. The name is
--- the heading's id, unless the document gave it one.
+-- Headings and, written out by hand, what GitHub names them.
 local HEADINGS = {
   { "# Hello, World!", '<h1 id="hello-world">Hello, World!</h1>\n' },
   { "## What is new in v2.0?", '<h2 id="what-is-new-in-v20">What is new in v2.0?</h2>\n' },
@@ -625,7 +614,7 @@ local run_ok, err = xpcall(function()
     ok(("cut short: %q"):format(input), applied and made == input, made)
   end
 
-  -- Input that the code read once for every space or every tag in it, which took 40 s, 82 s and 179 s.
+  -- Input that the code read once for every space or every tag in it
   for name, input in pairs {
     ["an address with 100,000 spaces in it"] = '<a href="x' .. (" "):rep(100000) .. 'y">l</a>',
     ["20,000 headings inside each other"] = ("<h1>x"):rep(20000) .. ("</h1>"):rep(20000),

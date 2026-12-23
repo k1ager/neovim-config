@@ -1,10 +1,8 @@
--- Tests for how the AI chat's tool sandbox is put together (lua/user/ai/sandbox/: init.lua is what other code
--- requires, the other files are its parts). In each file `M` is that file's own table, so a name read from the
--- wrong one is nil and no error: a list of protected names that ends early, a refusal that says "nil". And a
--- part that does not load must not leave a sandbox that is half there. Run them after moving code between
--- those files.
---   tests/run.sh ai_sandbox_parts
--- prints what failed and exits with 1, or "ok". What the rules do is in tests/ai_sandbox.lua.
+-- Tests for how the AI chat's tool sandbox is put together: every name a file of lua/user/ai/sandbox/ reads
+-- from its own table or from a part is defined there, and a part that does not load fails the load of init.lua.
+--   bash tests/run.sh ai_sandbox_parts
+-- Run it after moving code between those files: in each, `M` is that file's own table, so a name read from
+-- the wrong one is nil and no error.
 local uv = vim.uv
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")

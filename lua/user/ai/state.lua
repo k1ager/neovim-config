@@ -98,9 +98,8 @@ function M.label()
   return ("%s (%s)"):format(providers.model_name(s.provider, M.model_id(s.provider)), providers.list[s.provider].name)
 end
 
--- Below this many tokens of context a model gets the AI actions' small limits, which were measured with 8k.
--- The large ones fit a context of 128k, but for a review of more than some 350000 characters: the model's
--- provider refuses that one.
+-- Below this many tokens of context a model gets the AI actions' small limits (measured with 8k). The large ones
+-- fit 128k, except a review of more than some 350000 characters, which the model's provider refuses.
 local small_below = 128000
 
 --- Does OpenCode's model have a small context? Only what OpenCode said counts: one it gave no size for does not.

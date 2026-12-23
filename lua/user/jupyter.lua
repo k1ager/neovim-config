@@ -1,5 +1,5 @@
--- Minimal `# %%` cell runner on top of molten-nvim (used by the <leader>j keymaps in plugins/jupyter.lua).
--- A cell is everything between two `# %%` lines; code above the first marker is the first cell.
+-- Minimal `# %%` cell runner on top of molten-nvim. A cell is everything between two `# %%` lines; code above the
+-- first marker is the first cell.
 local jupyter = {}
 
 local function is_marker(line)

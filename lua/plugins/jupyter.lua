@@ -1,5 +1,4 @@
--- Jupyter in the terminal (kitty): molten-nvim runs a kernel and shows the output under the cell, image.nvim draws
--- the plots through kitty's graphics protocol. The cells are the `# %%` blocks of any .py file (user/jupyter.lua).
+-- Jupyter in the terminal (kitty): molten-nvim runs a kernel, image.nvim draws the plots.
 -- Needs ImageMagick, and the Python packages pynvim, jupyter_client and ipykernel in the Python Neovim uses.
 
 ---@type LazySpec
@@ -63,7 +62,6 @@ return {
     -- buffer-local to Python buffers (lazy.nvim's `ft`), so which-key lists them nowhere else
     keys = function()
       local keys = {
-        -- first press in a file: molten asks which kernel to start, then runs the cell
         { "<leader>jc", function() require("user.jupyter").run_cell() end, desc = "Jupyter: run cell" },
         { "<leader>ja", function() require("user.jupyter").run_all() end, desc = "Jupyter: run all cells" },
         { "<leader>jv", ":<C-u>MoltenEvaluateVisual<CR>", mode = "x", silent = true, desc = "Jupyter: run selection" },

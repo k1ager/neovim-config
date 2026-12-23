@@ -1,9 +1,7 @@
-# The names LeetCode's Python 3 defines before a solution runs: leetcode.nvim's default import block for
-# python3 (lua/leetcode/config/imports.lua of the plugin), line for line and in its order, and the classes problems
-# use without defining them. The order matters, as at LeetCode: `from builtins import *` puts back what a module's
-# `*` shadowed (pow, abs, compile, open), and `import datetime` then makes `datetime` the module.
-# lua/user/leetcode/python.lua writes this beside the solutions as a module, which basedpyright reads through
-# __builtins__.pyi.
+# The names LeetCode's Python 3 defines before a solution runs: leetcode.nvim's default import block for python3,
+# line for line and in its order, and the classes problems use without defining them. The order matters, as at
+# LeetCode: `from builtins import *` puts back what a module's `*` shadowed, and `import datetime` then makes
+# `datetime` the module.
 from string import *
 from re import *
 from datetime import *

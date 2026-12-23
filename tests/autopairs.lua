@@ -1,14 +1,9 @@
 -- Autopairs inside the whole configuration (lua/plugins/autopairs.lua): a file that the file tree opens has its
--- pairs at once. The tree lists a buffer only after it has entered it, and the cases are the ones where nothing
--- gave such a buffer its pairs afterwards: a file opened after the first one of a git repository, a file that was
--- loaded before (the tree's preview does that), and a buffer that had pairs and was unlisted meanwhile.
---   tests/run.sh autopairs
--- prints "ok: N checks", or what failed and exits with 1. Run it after changing that file and after an update of
--- nvim-autopairs, neo-tree or AstroNvim: neo-tree decides when it lists the buffer it opens and what its preview
--- loads, and AstroNvim that only a listed buffer gets pairs and which files it detects the filetype of twice.
--- The keys go through the insert-mode mappings. The AI completion (lua/plugins/minuet.lua) asks a model from
--- insert mode once it is switched on: it stays off, a check says that it was never loaded, and tests/harness.lua
--- fails a test that starts curl.
+-- pairs at once.
+--   bash tests/run.sh autopairs
+-- Run it after changing that file and after an update of nvim-autopairs, neo-tree or AstroNvim: neo-tree decides when
+-- it lists the buffer it opens and what its preview loads, AstroNvim which buffers get pairs and when it detects a
+-- filetype twice.
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 harness.whole_config()
@@ -79,9 +74,8 @@ local run, err = xpcall(function()
   press "P"
   wait_for("the preview", function() return vim.api.nvim_buf_is_loaded(previewed) end)
   press "<Esc>"
-  -- The preview loads image.nvim, which would write kitty's escape sequence that clears all images to this
-  -- test's output when Neovim exits. (Not with `require`: where the output is no terminal and no pipe the
-  -- module fails to load, and writes nothing.)
+  -- The preview loads image.nvim, which would write kitty's sequence that clears all images to this test's output on
+  -- exit. (Not with `require`: with no terminal and no pipe as output the module fails to load, and writes nothing.)
   local kitty = package.loaded["image/backends/kitty"]
   if type(kitty) == "table" then kitty.clear = function() end end
   ok(

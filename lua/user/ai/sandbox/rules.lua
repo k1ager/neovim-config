@@ -35,10 +35,9 @@ local function approved()
 end
 
 --- Whether the project instructions at `path` go along with chats: "missing", "approved" (the owner has
---- approved exactly this content in <Leader>AS) or "unapproved" (new, or changed since). What the file says
---- is obeyed by every later chat in the project, and a repository can bring one along (so can a command the
---- chat runs): it only counts once the owner has seen it.
---- Only a regular file of a size instructions have is read at all: a repository can bring a link to anything.
+--- approved exactly this content in <Leader>AS) or "unapproved" (new, or changed since). Every later chat
+--- obeys the file, and a repository (or a command of the chat) can bring one: it counts once the owner has
+--- seen it. Only a regular file of a size instructions have is read: a repository can bring a link to anything.
 ---@return "missing"|"approved"|"unapproved" state, string|nil real, string|nil hash
 function M.rules_state(path)
   local read, real = pcall(function() return uv.fs_realpath(vim.fs.abspath(vim.fs.normalize(path))) end)

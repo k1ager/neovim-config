@@ -1,17 +1,12 @@
--- <Leader>AR: review the buffer (or the visual selection) and apply the fixes in place, with the AI chosen with
--- <Leader>As. The model answers with whole fixed functions; each one replaces its function in the buffer and is
--- shown as an inline diff (CodeCompanion's diff UI), one fix at a time, with the reason in the banner:
---   g2  accept this fix      g3  reject it (restores the code)      g1  accept this and all remaining fixes
--- While the model answers, what it writes is shown live in a small window in the bottom right corner (a model
--- of OpenCode's does not stream: the window stays empty until the answer is there).
--- <Leader>AR while the model is still answering cancels the review.
+-- <Leader>AR: review the buffer (or the visual selection) with the AI chosen with <Leader>As and apply its fixes
+-- in place. The model answers with whole fixed functions; each replaces its function in the buffer, shown as an
+-- inline diff (CodeCompanion's diff UI), one fix at a time.
 local M = {}
 
 local stream = require "user.ai.stream"
 
--- For a model with a small context: what fits 6144 tokens next to the system prompt (~450 tokens) and the
--- answer, which is ~4600 tokens of code at the ~3 characters per token of dense code. The others take whole
--- files.
+-- For a model with a small context: what fits 6144 tokens next to the system prompt and the answer, at ~3
+-- characters per token of dense code. The others take whole files.
 local max_chars, max_chars_large = 13000, 400000
 local max_answer, max_answer_large = 1024, 16000
 
@@ -393,6 +388,8 @@ end
 
 ---------------------------------------------------------------------------------------------------- request
 
+--- <Leader>AR (normal and visual mode). While a request is running it cancels it instead; while fixes are on
+--- screen it asks for them to be finished first.
 function M.run()
   if job then
     job.cancel()

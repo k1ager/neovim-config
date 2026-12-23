@@ -1,13 +1,11 @@
--- Sandbox for the CodeCompanion chat's own tools (the Ollama and API-key chats). Every tool call is treated
+-- Sandbox for the CodeCompanion chat's own tools (the API-key chats). Every tool call is treated
 -- as if an attacker had written its arguments: a model is steered by what it reads.
---   * shell commands run under srt (rules: srt-ai.json);
---   * tools that run inside Neovim are checked here, before approval and again right before they run; a
---     tool without a class in `M.policy` is refused.
+-- Shell commands run under srt (rules: srt-ai.json); the tools that run inside Neovim are checked here, before
+-- approval and again right before they run.
 -- Fails closed: when CodeCompanion no longer has or calls a wrapped function, what it guards is switched off
 -- (`M.install`). Two cases fail open, each with a warning: #{name} tags when the function that reads them is
 -- gone, and links when both link hooks are gone.
--- The threat model and what is not covered: docs/ai-sandbox.md. Read it before changing a rule.
--- `:lua =require("user.ai.sandbox").status()` shows what is in place; tests/ai_sandbox*.lua check it.
+-- A rule here has to keep to the threat model, which also lists what is not covered.
 local M = {}
 
 local uv = vim.uv
@@ -63,18 +61,16 @@ local no_git = "it runs git outside the sandbox, and git runs whatever the repos
   .. "Use run_command with `git diff` or `git status` instead: that runs sandboxed."
 local no_memory = "the memory tool is switched off in this editor: what it stores would be obeyed by later chats"
 
--- What every tool of the chat may do. `class`:
+-- What every tool of the chat may do. A tool that is not listed is refused. `class`:
 --   none      nothing outside the chat (asks the user, reads the plugin's own documentation)
 --   path      works on the file named by `arg`: checked with `check_path` (`write`), and it gets the checked
 --             path. `keep_link`: acts on a link itself. `open`: only for files that are open in the editor
---             (get_diagnostics would load the file otherwise, which starts language servers and git on a file
---             the model picked)
+--             (loading one starts language servers and git on a file the model picked)
 --   search    lists or reads below the project directory
 --   command   runs a shell command: under srt
 --   network   sends what the model writes to the web: only with the approval plugins/codecompanion.lua sets,
 --             and asked for at every call (the `approval` hook below)
 --   refuse    never runs
--- A tool that is not listed is refused.
 M.policy = {
   ask_questions = { class = "none" },
   search_help = { class = "none" },
@@ -94,8 +90,8 @@ M.policy = {
 }
 
 --- What the question before a web tool's call shows: every argument of the call, whole, with the characters
---- that do not show on a screen written out (they are sent like any other). (CodeCompanion's own question
---- names the tool and nothing else.)
+--- that do not show on a screen written out (they are sent like any other): CodeCompanion's own question
+--- names only the tool.
 local function web_question(tool, args)
   local lines, longest = {}, 2
   local keys = vim.tbl_keys(args)

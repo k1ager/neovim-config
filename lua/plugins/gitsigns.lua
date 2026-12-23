@@ -1,6 +1,5 @@
--- Git keys in a file buffer only look: preview and diff a hunk, blame, move between hunks. What changes the
--- repository or throws changes away is done from the file tree (plugins/neo-tree.lua), so AstroNvim's keys that
--- stage and reset hunks and buffers are taken out again.
+-- Git keys in a file buffer only look: what changes the repository or throws changes away is done from the file
+-- tree, so AstroNvim's keys that stage and reset hunks and buffers are taken out again.
 
 -- by mode as AstroNvim maps them
 local changes_state = {

@@ -1,7 +1,7 @@
 -- The file tree's git commands inside the whole configuration (lua/user/git.lua).
---   tests/run.sh git
--- prints "ok: N checks", or what failed and exits with 1. Run it after changing that file and after an update of
--- git: the commands rely on what git does with a branch that has no upstream, and on how it words its refusals.
+--   bash tests/run.sh git
+-- Run it after changing that file and after an update of git: the commands rely on what git does with a branch
+-- that has no upstream, and on how it words its refusals.
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 harness.whole_config()

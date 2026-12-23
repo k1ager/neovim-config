@@ -1,8 +1,6 @@
 -- What the tests in this directory share. A test loads it first, by a path relative to itself:
 --   local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 -- makes its checks with `ok`, and ends with `report()`, or with `finish()` when its checks run under xpcall.
--- A test that runs inside the whole configuration also calls `whole_config()` before anything else.
--- tests/run.sh has the command lines, and gives such a test directories of its own to write in.
 local M = {}
 
 -- The configuration tree this file is in. (Found now: this file is loaded by a path that may be relative, and a

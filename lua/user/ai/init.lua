@@ -1,8 +1,5 @@
--- Which AI the editor's AI actions use: a model of OpenCode's (opencode.lua), Claude (the Claude Code login or
--- an Anthropic API key), or a provider from providers.lua. <Leader>As swaps it; ghost-text completion is not
--- part of this (lua/plugins/minuet.lua).
--- This module is what the rest of the configuration calls: the public names of its parts (state.lua, keys.lua,
--- chat.lua, provider_menu.lua), and `chat`, one request to the AI chosen. docs/ai-modules.md maps the modules.
+-- What the rest of the configuration calls: the public names of state.lua, keys.lua, chat.lua and provider_menu.lua,
+-- and `chat`, one request to the AI chosen (a model of OpenCode's, Claude, or a provider of providers.lua).
 local M = {}
 
 local chat = require "user.ai.chat"

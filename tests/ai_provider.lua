@@ -1,15 +1,8 @@
--- Tests for <Leader>As and what is behind it in lua/user/ai/: provider_menu.lua (the windows), state.lua (the
--- state file), keys.lua, chat.lua (the chat a choice gets), providers.lua, openai.lua, claude.lua, opencode.lua
--- and stream.lua (what is sent, how an answer is read), what <Leader>Ai, <Leader>Ac and <Leader>AR do around a
--- request, where <Leader>AS opens a file, and the chat adapters in lua/plugins/codecompanion.lua.
---   tests/run.sh ai_provider
--- prints what failed and exits with 1, or "ok". Nothing is sent anywhere: `claude`, `opencode`, `curl`,
--- `secret-tool`, `git` and the pickers are stand-ins, and the state lives in a directory of its own.
--- What this cannot show is what the providers really answer. By hand, for each one you use: connect it in
--- <Leader>As, run <Leader>Ai on a line, and open a chat (<Leader>AC) and ask it which model it is. For Claude
--- through the login, <Leader>AC is Claude Code itself (tests/claude_code.lua) and the chat here is
--- `:CodeCompanionChat`: choose each model in turn and ask a new chat the same. For OpenCode, with each of
--- the two agents of <Leader>AS.
+-- Tests for <Leader>As and what is behind it in lua/user/ai/ (windows, state file, keys, what is sent and how an
+-- answer is read), for the requests of the AI actions, and for the chat adapters of lua/plugins/codecompanion.lua.
+--   bash tests/run.sh ai_provider
+-- Run it after a change to those and after an update of CodeCompanion: it calls the plugin's adapters. It reads
+-- `not_passed` in lua/user/ai/claude_code.lua and the deny list of srt-ai.json as text.
 local uv = vim.uv
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")

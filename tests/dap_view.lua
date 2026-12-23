@@ -1,9 +1,7 @@
 -- The debug UI of lua/plugins/dap.lua inside the whole configuration: the debug keys, nvim-dap-view's window and
 -- its tabs, and when that window opens and closes.
---   tests/run.sh dap_view
--- Run it after changing lua/plugins/dap.lua and after updating nvim-dap-view or nvim-dap. A stand-in debug
--- adapter inside this Neovim plays the sessions, so no debugger has to be installed; what the real adapters
--- show in the tabs is not checked here.
+--   bash tests/run.sh dap_view
+-- Run it after changing lua/plugins/dap.lua and after updating nvim-dap-view or nvim-dap.
 local uv = vim.uv
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
@@ -12,12 +10,9 @@ local ok = harness.ok
 
 --- A debug adapter for one "program": a session stops on line 2 of `program` as soon as it is configured, and
 --- `continue` runs it to its end. Fields of the launch configuration choose how it behaves:
----   terminal      true: the program is run in the client's terminal, in the order debugpy does it: the terminal
----                 is asked for first, and the launch request is answered once the session is configured (so the
----                 debug window opens on a session that has a terminal already)
----   on_terminate  what a terminate request gets: "events" (the answer, then `exited` and `terminated`),
----                 "exited_first" (`exited` before the answer, as debugpy and delve do) or "answer_only" (no event
----                 at all, as bash-debug-adapter does)
+---   terminal      true: the program is run in the client's terminal, in the order debugpy does it
+---   on_terminate  what a terminate request gets: "events", "exited_first" (`exited` before the answer, as debugpy
+---                 and delve do) or "answer_only" (no event at all, as bash-debug-adapter does)
 ---@return integer port it listens on, on 127.0.0.1
 local function stand_in_adapter(program)
   local server = assert(uv.new_tcp())

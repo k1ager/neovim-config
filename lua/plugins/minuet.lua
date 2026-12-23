@@ -1,8 +1,6 @@
 -- Local inline (ghost text) code completion with minuet-ai.nvim.
 -- Model: qwen2.5-coder:1.5b-base through Ollama. A base model with FIM support, small enough to stay entirely
--- in the T1000's 4GB of VRAM next to the chat model, so suggestions arrive in about a second.
--- Toggled globally with <Leader>Aq (off at startup). While a suggestion is shown in insert mode:
---   <A-A> accept all, <A-l> accept line, <A-z> accept n lines, <A-]>/<A-[> next/prev, <A-e> dismiss
+-- in the T1000's 4GB of VRAM, so suggestions arrive in about a second.
 -- <A-e> is also nvim-autopairs' fast wrap key (AstroNvim's default), mapped per buffer, where it would win over
 -- minuet's dismiss. The two share the key here: it does the fast wrap whenever no suggestion is shown.
 

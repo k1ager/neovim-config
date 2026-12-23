@@ -1,12 +1,6 @@
 -- OpenCode (https://opencode.ai) as the AI: every model it lists (its own, those of the providers connected in
 -- it, those of a local runner such as Ollama or Magnitude that its configuration names). Nothing here talks
 -- to a model's provider itself.
---   M.models     what it lists, for <Leader>As
---   M.chat       one request of an AI action: OpenCode's stateless generation (which it calls experimental),
---                which sends the model the prompt and nothing else (no agent, no tools). It takes one prompt
---                and answers whole, so a request's system text leads the prompt, its length limit is not
---                passed on and nothing streams.
---   M.chat_env   what the `opencode acp` of a CodeCompanion chat is started with: the model and the agent
 -- The requests go to OpenCode's background service over HTTP: its CLI takes a request only as an argument,
 -- where the process list shows it. The CLI says where the service is and what its password is.
 local M = {}
@@ -63,8 +57,8 @@ end
 function M.valid_model(id) return type(id) == "string" and #id <= 300 and id:match "^[^/%c]+/[^%c]+$" ~= nil end
 
 -- The service reads its providers when it is first asked about them, and answers meanwhile: a list of models
--- with none, then with a part of them, and a generation with "model not found". Nothing says when it is done
--- (about a second after the first question, measured), so both are asked again, this far apart:
+-- with none, then with a part of them, and a generation with "model not found". Nothing says when it is done,
+-- so both are asked again, this far apart:
 local loading_ms = 400
 
 --- What the service says its chat models are, once that can be relied on: `on_models(models)`, or
@@ -130,9 +124,11 @@ function M.has_model(model)
   return false, ("OpenCode no longer lists %s (<Leader>As)"):format(model)
 end
 
---- `request`: { system, messages = { { role, content }, ... } }; `model`: an id of `M.models`. The answer
---- comes whole: `on_done(text, info)` as with `run` in stream.lua, and no `on_text` before it. The handle's
---- `cancel()` drops the request. Raises when OpenCode cannot be asked.
+--- `request`: { system, messages = { { role, content }, ... } }; `model`: an id of `M.models`. OpenCode's
+--- stateless generation (experimental in OpenCode) gets one prompt, the system text first, and nothing else: no
+--- agent, no tools, no `request.max_tokens`. The answer comes whole: `on_done(text, info)` as with `run` in
+--- stream.lua, and no `on_text` before it. The handle's `cancel()` drops the request. Raises when OpenCode
+--- cannot be asked.
 function M.chat(request, model, _, on_done)
   local found = connect()
   local provider, id = model:match "^([^/]+)/(.+)$"
@@ -184,10 +180,10 @@ function M.chat(request, model, _, on_done)
   }
 end
 
--- The agents a chat can have (<Leader>AS, "OpenCode chat"):
+-- The agents a chat can have:
 --   lean  no tools and a prompt of a few lines, which a small model has room for. It is defined here and not in
---         OpenCode's configuration, so the chat has it whatever that holds. Without the title OpenCode asks the
---         model for next to the first answer: a local model writes one answer at a time.
+--         OpenCode's configuration, so the chat has it whatever that holds. Its `title` agent is disabled:
+--         OpenCode would ask the model for a title next to the first answer, and a local model writes one at a time.
 --   full  OpenCode's own agent: its tools under OpenCode's permissions, and its prompt of some thousand tokens
 local lean = {
   default_agent = "editor",

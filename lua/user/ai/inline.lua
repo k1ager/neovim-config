@@ -1,18 +1,11 @@
--- <Leader>Ai: prompt the AI chosen with <Leader>As from inside a buffer.
---   Normal mode: asks for an instruction ("a function that parses an ISO date") and writes the answer below the
---   cursor line (in its place when the line is empty).
---   Visual mode: the instruction is about the selected lines ("handle the empty list", "translate to German"),
---   and the answer replaces them.
--- The answer appears in the buffer as the model writes it (whole at the end with a model of OpenCode's, which
--- does not stream). `u` undoes all of it in one step (which also brings a replaced selection back);
--- <Leader>Ai while it is still writing cancels.
--- The model sees the file around the cursor, so it can use what is defined there.
+-- <Leader>Ai: write at the cursor, or rewrite the selection, from an instruction to the AI chosen with
+-- <Leader>As. The answer is written into the buffer as it arrives.
 local M = {}
 
 local stream = require "user.ai.stream"
 
--- How much of the file goes along, in characters. `small` is for a model with a small context, measured with
--- one of 8k tokens (~3 characters per token of code); the others take the whole file in practice.
+-- How much of the file goes along, in characters. `small` is for a model with a small context (8k tokens, at
+-- ~3 characters per token of code); the others take the whole file in practice.
 local limits = {
   small = { before = 9000, after = 3000, selection = 8000, answer = 1024 },
   large = { before = 150000, after = 50000, selection = 150000, answer = 16000 },
@@ -197,7 +190,8 @@ local function start(bufnr, instruction, first, last, cursor_row)
   end)
 end
 
---- <Leader>Ai (normal and visual mode)
+--- <Leader>Ai (normal and visual mode). While a request of the buffer is running it cancels it instead; one
+--- undo step (`u`) takes back all that was written, a replaced selection too.
 function M.run()
   local bufnr = vim.api.nvim_get_current_buf()
   if running[bufnr] then

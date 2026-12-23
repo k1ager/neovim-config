@@ -1,4 +1,4 @@
--- The Git pickers only look: the repository is changed from the file tree, on <Leader>g (plugins/neo-tree.lua).
+-- The Git pickers only look: the repository is changed from the file tree.
 
 --- Enter on a commit shows it in Diffview, where snacks would check it out.
 local function show_commit(picker, item)

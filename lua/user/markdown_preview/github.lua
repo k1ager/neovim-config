@@ -1,13 +1,10 @@
--- What GitHub adds to the HTML of a Markdown file after its parser has run: an id on each heading, links into the
--- page that find a heading whatever their case, the box of a task inside its paragraph, alert boxes and emoji.
--- Each works on the tokens of html.lua.
+-- What github.com adds to the HTML of cmark-gfm, as passes over the tokens of html.lua.
 local html = require "user.markdown_preview.html"
 
 local M = {}
 
--- Whether GitHub keeps a character that is not ASCII in the name of a heading: letters, marks and digits stay,
--- punctuation, symbols and emoji go. Above U+00FF this is what `charclass()` tells; below it `charclass()`
--- follows 'iskeyword', so the Latin-1 letters are named here.
+-- Whether GitHub keeps a character that is not ASCII in the name of a heading (letters, marks and digits). Below
+-- U+0100 `charclass()` follows 'iskeyword', so the Latin-1 letters are named here.
 local function in_name(char)
   local code = vim.fn.char2nr(char, true)
   if code < 0x100 then
@@ -27,10 +24,9 @@ local function name_of(text)
   return (table.concat(kept):gsub(" ", "-"))
 end
 
--- Gives each heading its name as id, which is where GitHub's link to a heading leads. A second heading of one
--- name gets -1, the third -2. A heading with an id of its own keeps it, and its name counts all the same. A
--- heading ends at its end tag or, as in a browser, where the next heading starts; one that does neither has no
--- name.
+-- Gives each heading its name as id, where GitHub's link to a heading leads. A heading with an id of its own keeps
+-- it, and its name counts all the same. A heading ends at its end tag or, as in a browser, where the next heading
+-- starts.
 local function headings(tokens)
   local seen = {}
   local heading, text -- the heading that is open, and the texts inside it
@@ -85,8 +81,8 @@ local function tasks(tokens)
   return tokens
 end
 
--- The five alerts: GitHub's title of each and the path of its icon, from GitHub's Octicons (MIT: their licence
--- is octicons.license, beside this file).
+-- The five alerts: GitHub's title of each and the path of its icon, from GitHub's Octicons (MIT: the licence is
+-- octicons.license, beside this file).
 -- stylua: ignore
 local ALERTS = {
   note = { title = "Note", path = "M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z" },
@@ -155,8 +151,7 @@ local function alerts(tokens)
   return out
 end
 
--- The emoji GitHub knows by name: what its `GET /emojis` listed on 2026-11-25, without the 23 names that are
--- pictures of GitHub's own (:octocat:), each as the characters Unicode's list of emoji gives for it.
+-- The emoji GitHub knows by name, without the names that are pictures of GitHub's own (:octocat:).
 local EMOJI = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/emoji.json"
 local CODE = { code = true, pre = true, tt = true, kbd = true }
 

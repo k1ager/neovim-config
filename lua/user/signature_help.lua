@@ -1,8 +1,6 @@
--- Signature help for the call at the cursor in normal mode: <Leader>lh and gK (plugins/astrolsp.lua).
--- `vim.lsp.buf.signature_help()` asks at the cursor alone and says nothing when the server has no answer there.
--- basedpyright answers only between the parentheses of a call, and neither it nor gopls inside a string: on the
--- name of a function, on its `(`, and on the closing quote that <Esc> leaves the cursor on, the key did nothing.
--- So a position without an answer is followed by the two at the `(` of the call, and no answer at all is said.
+-- Signature help for the call at the cursor in normal mode: <Leader>lh and gK. `vim.lsp.buf.signature_help()` asks at
+-- the cursor alone, and basedpyright answers only between the parentheses of a call (neither it nor gopls inside a
+-- string): a position without an answer is followed by the two at the `(` of the call, and no answer at all is said.
 local M = {}
 
 local METHOD = "textDocument/signatureHelp"

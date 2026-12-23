@@ -49,10 +49,9 @@ end
 local function joins(cp) return cp == 0x200D or cp == 0xFE0E or cp == 0xFE0F end
 
 --- `text` with every character that does not show written out (`<U+200B>`; bytes that are no text: `<FF>`),
---- how many there were, the first one as it is written out and the line it is in. Line breaks and tabs stay.
---- The pieces emoji are made of stay where emoji have them: straight after a character outside ASCII, two in
---- a row at most (more of them would be a text of their own), and in a keycap (a digit, `#` or `*`, U+FE0F,
---- U+20E3). `strict`: they are written out as well (where every character counts: what is sent to the web).
+--- how many there were, the first one as it is written out and its line. Line breaks and tabs stay. The pieces
+--- emoji are made of stay where emoji have them (after a character outside ASCII, two in a row at most: more
+--- would be a text of their own; in a keycap). `strict`: they are written out as well (sent to the web).
 ---@return string spelled, integer count, string|nil first, integer|nil line
 local function spell_out(text, strict)
   local count, first, at = 0, nil, nil

@@ -1,21 +1,6 @@
--- What becomes of a problem's solution file: the edits are written when its window closes (leetcode.nvim deletes
--- the buffer right after, edits and all), the problem is closed with a question to save, and the code is reset to
--- LeetCode's template after a question.
---
--- Writing on close: whenever a modified solution stops being shown (BufHidden, which comes before the plugin's
--- scheduled delete in lua/leetcode-ui/question.lua, _unmount): :q, :close, :tabclose, :Leet exit, the menu's Exit,
--- :Leet lang (the old language's buffer). Not written: after :q! (Neovim discards the edits and fires no
--- BufHidden), after a "No" to close's question (Neovim marks the buffer unmodified first), a solution file shown
--- only outside LeetCode's tabs, and while Neovim quits: Neovim's own checks decide then (it fires no BufHidden as
--- it quits; the check is for a window some VimLeavePre handler closes). :bdelete! writes too: the autocommand
--- cannot see the "!". The write runs no autocommands, so no format-on-save or other write hook runs on a buffer
--- about to go. Consequences:
---   - <Leader>LR (reset) or <Leader>LH (the last submission) followed by closing the problem writes the replaced
---     code, as any edit would be.
---   - Neovim's usual questions before a write still come: for a file another Neovim changed meanwhile (W12), and
---     for a read-only file.
---   - 'undofile' is on (AstroNvim), and the write keeps the undo file: reopening the problem, `u` goes back
---     through the edits before the close, a reset among them.
+-- What becomes of a problem's solution file: written when its window closes, closed with a question to save,
+-- reset to LeetCode's template after a question. The write runs on BufHidden, which comes before
+-- leetcode.nvim's scheduled delete of the buffer.
 local buffers = require "user.leetcode.buffers"
 local plugin = require "user.leetcode.plugin"
 
@@ -23,9 +8,11 @@ local M = {}
 
 local augroup -- from on_enter to on_leave
 
--- Writes `buf` when it is a modified solution, before leetcode.nvim deletes it.
+-- Writes `buf` when it is a modified solution, before leetcode.nvim deletes it. Not while Neovim quits: its own
+-- checks decide then.
 local function save(buf)
   if vim.v.exiting ~= vim.NIL or not vim.bo[buf].modified or buffers.kind(buf) ~= "solution" then return end
+  -- (noautocmd: no format-on-save or other write hook runs on a buffer about to go)
   local written, err = pcall(vim.api.nvim_buf_call, buf, function() vim.cmd "silent noautocmd update" end)
   if written then return end
   local what_now = plugin.is_problem_buffer(buf)

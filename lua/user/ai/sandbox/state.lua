@@ -1,6 +1,5 @@
--- What the parts of the tool sandbox share, each of them once: where its files are, the reader of
--- srt-ai.json, the srt program, which hooks are switched off (`locks`: `install` in init.lua writes
--- it, the checks read it when they are asked) and the warning that is shown once.
+-- What the parts of the tool sandbox share. `locks`: `install` in init.lua writes it, the checks read it when
+-- they are asked.
 local M = {}
 
 local uv = vim.uv

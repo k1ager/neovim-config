@@ -1,6 +1,5 @@
--- The rows of the LeetCode view in neo-tree (lua/user/leetcode/tree/): which problem goes in which group, in what
--- order, the rows' texts and the messages. Pure: it is handed what is known (the open problems, the last-session
--- record, the solution files, the problem-list cache) and reads nothing itself, so drawing asks LeetCode nothing.
+-- The rows of the LeetCode view in neo-tree: which problem goes in which group, in what order, the rows' texts and
+-- the messages. Pure: it reads nothing itself, so drawing asks LeetCode nothing.
 local M = {}
 
 --- The groups, in the order they are drawn, which is also their precedence: a problem is drawn once, in the first

@@ -1,8 +1,8 @@
 -- The file tree's keys inside the whole configuration (lua/plugins/neo-tree.lua, lua/user/git_prompts.lua,
 -- lua/user/hidden_keys.lua).
---   tests/run.sh tree_keys
--- prints "ok: N checks", or what failed and exits with 1. Run it after changing one of those files and after an
--- update of neo-tree, AstroNvim, snacks or which-key: the keys that are moved or removed and the pickers are theirs.
+--   bash tests/run.sh tree_keys
+-- Run it after changing one of those files and after an update of neo-tree, AstroNvim, snacks or which-key: the keys
+-- that are moved or removed and the pickers are theirs.
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 harness.whole_config()
@@ -445,8 +445,7 @@ local run, err = xpcall(function()
   ok("AstroNvim's tree event handlers are kept", #require("neo-tree").config.event_handlers > 1)
 
   -- Not while neo-tree has yet to tell its sources of the last Git command: it would do so with the Files source
-  -- shown below, and puts a second refresh of Files off by another 100 ms. That is about when the test ends, and
-  -- Neovim exits with 1 when the refresh starts while it is exiting.
+  -- shown below, and Neovim exits with 1 when a refresh starts while it is exiting.
   wait_for("the tree to hear of the last Git command", function() return not git_event_pending() end)
 
   -- which-key comes last: its trigger on <Leader> reads the next keys itself, which the presses above cannot feed.

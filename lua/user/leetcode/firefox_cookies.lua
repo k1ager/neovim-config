@@ -1,12 +1,10 @@
--- The cookies of LibreWolf and Firefox, read from a private copy of a profile's cookie database: the browser
--- holds an exclusive lock on the live file and keeps recent rows only in its write-ahead log, so the live file
--- is never opened by SQLite. The copy holds every site's cookies: it lives in a 0700 directory, in memory when
--- it can ($XDG_RUNTIME_DIR), and is deleted on every path. Knows nothing of LeetCode (lua/user/leetcode/init.lua).
+-- The cookies of LibreWolf and Firefox, read from a private copy of a profile's cookie database: the live file is
+-- never opened by SQLite (the browser locks it and keeps recent rows only in its write-ahead log). The copy holds
+-- every site's cookies: it lives in a 0700 directory and is deleted on every path. Knows nothing of LeetCode.
 local M = {}
 
--- The schema version this reader knows (`PRAGMA user_version`, Firefox 153). Before adding one, check in
--- Firefox's netwerk/cookie/CookiePersistentStorage.cpp that moz_cookies still has the columns SELECTed below
--- and that `expiry` is still in milliseconds (it is since schema 15).
+-- The schema version this reader knows (`PRAGMA user_version`, Firefox 153). Before adding one, check that
+-- moz_cookies still has the columns SELECTed below and that `expiry` is still in milliseconds (since schema 15).
 M.SCHEMA = 17
 
 -- How long one run of sqlite3 may take.

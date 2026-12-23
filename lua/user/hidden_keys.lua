@@ -1,7 +1,6 @@
 -- Takes global mappings, and other features' mappings of a buffer, out of single buffers where they have no use,
 -- and puts them back when the buffer is to be ordinary again. A key is taken out by a no-op mapped over it, local
--- to the buffer, which which-key leaves out of its popup: the key does nothing there, and a group left empty drops
--- out of the popup.
+-- to the buffer, which which-key leaves out of its popup.
 local M = {}
 
 -- What every shadow maps to: it tells a shadow from anyone else's mapping, whatever its description.
@@ -64,8 +63,8 @@ end
 
 --- Takes away the shadows `shadowed` names that are still in `buf`, and puts back the buffer's own mappings they
 --- replaced. `shadowed` may name a key more than once, when something put its mapping back over the shadow and it
---- was shadowed again (lazy.nvim does, as it loads a plugin with keys for a filetype): the latest mapping is the
---- one put back. A key whose shadow was replaced since is left as it is now.
+--- was shadowed again: the latest mapping is the one put back. A key whose shadow was replaced since is left as it
+--- is now.
 ---@param buf integer
 ---@param shadowed user.hidden_keys.Shadowed[]
 function M.restore(buf, shadowed)

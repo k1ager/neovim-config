@@ -1,19 +1,8 @@
--- Tests for the AI chat's tool sandbox (lua/user/ai/sandbox/ and the fallback in lua/plugins/codecompanion.lua).
--- Run them after changing either, and before keeping a CodeCompanion update (lazy-lock.json): the sandbox
--- wraps functions of the plugin that are not part of its API.
---   tests/run.sh ai_sandbox
--- prints what failed and exits with 1, or "ok". Everything happens in a home directory of its own under
--- $TMPDIR, with the real CodeCompanion and a stand-in for `srt`.
--- What this cannot show is that srt itself enforces srt-ai.json. In a terminal, in a git project
--- (S='srt --settings ~/.config/nvim/srt-ai.json -c'):
---   $S 'touch p && rm p && echo ok'                                  ok
---   $S 'echo x >> .git/config; echo x > .git/hooks/zz'               both fail (srt protects a .git that is
---                                                                    there when the command starts, no other)
---   $S 'ls ~/.ssh ~/.config/gh; cat ~/.zsh_history ~/.claude/settings.json; echo "$ANTHROPIC_API_KEY$OPENAI_API_KEY"'
---                                                                    nothing but errors
---   $S 'curl -m 5 https://example.com'                               no network
---   cd ~/.config/nvim && $S 'touch lua/zz.lua'                       fails (read-only)
---   SRT_DEBUG=1 $S true 2>&1 | grep 'Skipping glob write pattern'    prints nothing
+-- Tests for the AI chat's tool sandbox (lua/user/ai/sandbox/ and the fallback in lua/plugins/codecompanion.lua),
+-- in a home directory of its own under $TMPDIR, with the real CodeCompanion and a stand-in for `srt`.
+--   bash tests/run.sh ai_sandbox
+-- Run it after changing either, and before keeping a CodeCompanion update (lazy-lock.json): the sandbox wraps
+-- functions of the plugin that are not part of its API.
 local uv = vim.uv
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")

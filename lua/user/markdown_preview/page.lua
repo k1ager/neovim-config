@@ -6,15 +6,9 @@ local M = {}
 
 -- github-markdown-css 5.9.0, a copy of what github.com styles Markdown with (MIT: its licence is beside it).
 local STYLESHEET = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/github-markdown-dark.css"
--- What github.com adds around it: the width of the column, and that an image marked for the light theme is
--- not shown in the dark one. What its own page has and the copy lacks, as measured on github.com in its dark
--- theme on 2026-11-25: `box-sizing` for every element (by a selector that outweighs none of the copy's),
--- underlined links, the height of a rule, and of a code block the square corners, the tab width and the margin
--- at the end of an alert. Then what the copy lacks here. It uses three colours without defining them (the
--- border of <kbd> is one): they get the values that github-markdown.css of the same release has for dark. And
--- it draws a task list by classes that cmark-gfm does not write: what it declares for .task-list-item and
--- .task-list-item-checkbox is given to an item that begins with a box, alone or in its first paragraph
--- (github.lua), and to the box. Every <input> of a page is such a box (html.lua).
+-- What github.com adds around the copy of its stylesheet, and what the copy lacks: three colours it uses
+-- undefined, and the classes of a task list, which cmark-gfm does not write. The task-list rule takes an item
+-- that begins with an <input> for a task, which holds because html.lua allows no <input> but a task's box.
 local SITE = [[
 body { min-width: 200px; max-width: 980px; margin: 0 auto; padding: 45px; }
 .markdown-body [src$="#gh-light-mode-only"], .markdown-body [href$="#gh-light-mode-only"] { display: none; }
@@ -34,9 +28,8 @@ body { min-width: 200px; max-width: 980px; margin: 0 auto; padding: 45px; }
 
 -- The policy names the one stylesheet by its hash, so a style that got into the HTML against html.lua is not
 -- applied either. It allows no script, frame, font or form, no picture but a file, and no <base> but one that
--- names a file, as the page's own does: a second guard behind html.lua (ADDRESSES). It would be none for a
--- `srcset`, whose pictures Firefox (160) asks another machine for although the policy forbids them, so html.lua
--- keeps no `srcset`.
+-- names a file, as the page's own does: a second guard behind html.lua (ADDRESSES). It is none for a `srcset`,
+-- whose pictures Firefox asks another machine for whatever the policy says, so html.lua keeps no `srcset`.
 local function policy(style)
   local digest = vim.fn.sha256(style):gsub("%x%x", function(byte) return string.char(tonumber(byte, 16)) end)
   return ("default-src 'none'; img-src file:; style-src 'sha256-%s'; base-uri file:; form-action 'none'"):format(

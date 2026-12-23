@@ -1,11 +1,7 @@
 -- <Leader>Ac in the editor `git commit` opens (COMMIT_EDITMSG): write the commit's message with the AI chosen
--- with <Leader>As, into the buffer as the model writes it, above git's comment lines. `u` takes it out again;
--- the key again writes another one (or cancels the one being written).
--- The instructions are written for a small model, which follows a rule it is given and judges badly. What
--- can be worked out here is therefore told to it as a fact: how much to write, from the size of the change
--- (`measure`, `tier_of`), the form of the first line, from the repository's recent subjects (`style_of`), and
--- the type of a commit whose files are all of one kind (`kind_of`). docs/commit-messages.md has the conventions
--- the instructions come from and what was measured.
+-- with <Leader>As, into the buffer as the model writes it, above git's comment lines.
+-- The instructions are written for a small model, which follows a rule it is given and judges badly: what can be
+-- worked out here is told to it as a fact.
 local M = {}
 
 -- The lengths asked for are below the ones accepted (72, git's width for a message): a small model overruns
@@ -67,8 +63,7 @@ local function measure(files)
 end
 
 --- "small", "medium" or "large" for a size.
--- Thresholds from this repository's history: small commits are 2-19 lines in 1-2 files, large ones 400+.
--- Many files only make a change large when they hold enough lines.
+-- Thresholds from this repository's history. Many files only make a change large when they hold enough lines.
 local function tier_of(size)
   if size.lines <= 10 or (size.files <= 2 and size.lines <= 40) then return "small" end
   if size.lines >= 300 or (size.files >= 6 and size.lines >= 100) then return "large" end
@@ -119,10 +114,9 @@ local conventional_types =
 
 --- How a repository writes its subjects, out of its recent ones (`log`, a subject per line): { form, capital }.
 --- `form` is "type" for Conventional Commits ("fix(scope): ..."), "area" for another word and a colon
---- ("errgroup: ...", as git, Linux and Go write them) and "plain" for a sentence alone. A form counts when more
---- than half of the subjects have it. `capital` says whether the sentence starts with a capital letter in the
---- subjects of that form: those of another form do not have a say. Without subjects the style is that of
---- git's own messages: plain, with a capital letter.
+--- ("errgroup: ...") and "plain" for a sentence alone. A form counts when more than half of the subjects have
+--- it. `capital` says whether the sentence starts with a capital letter in the subjects of that form. Without
+--- subjects the style is that of git's own messages: plain, with a capital letter.
 local function style_of(log)
   local subjects = vim.split(log, "\n", { trimempty = true })
   local typed, prefixed = 0, 0
@@ -175,8 +169,7 @@ local function subject_form(c)
 end
 
 -- What fits a context of 8k tokens next to the instructions, the answer and a second answer when the first is
--- asked for again (a diff takes a token per 2.6 characters at worst, of those measured); a model with a large
--- context takes far more
+-- asked for again; a model with a large context takes far more
 local function max_prompt_chars() return require("user.ai").small_context() and 16000 or 300000 end
 -- generated files: they are in the summary of changed files, their content only crowds out the real changes
 local noise = { ":(exclude)*.lock", ":(exclude)*-lock.json", ":(exclude)*.lock.json", ":(exclude)*.min.js" }
@@ -502,7 +495,7 @@ local function write(bufnr, found)
   send()
 end
 
---- <Leader>Ac
+--- <Leader>Ac: writes the message of the commit in the current buffer, or cancels the one being written.
 function M.open()
   local bufnr = vim.api.nvim_get_current_buf()
   if writing[bufnr] then

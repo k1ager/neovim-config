@@ -1,7 +1,6 @@
--- jupytext.nvim: .ipynb notebooks as `# %%` cells, the format of the cell runner in user/jupyter.lua. Saving
--- writes the notebook back with its outputs. Needs the jupytext CLI (`pipx install jupytext`).
--- The plugin (unmaintained since 2024) crashes on a notebook that names no kernel and on one that does not exist
--- yet: both are handled here, the second as an empty buffer that becomes a notebook on the first :w.
+-- jupytext.nvim: .ipynb notebooks as `# %%` cells. Needs the jupytext CLI (`pipx install jupytext`).
+-- The plugin crashes on a notebook that names no kernel and on one that does not exist yet: both are handled
+-- here, the second as an empty buffer that becomes a notebook on the first :w.
 
 local language_extensions = { python = "py", julia = "jl", r = "r", R = "r", bash = "sh" }
 
@@ -23,9 +22,8 @@ local function new_notebook(ev)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "# %%", "" })
   vim.bo[buf].filetype = "python"
   vim.bo[buf].modified = false
-  -- stays until a write succeeds: a `once` handler consumed by a failed conversion would let the next :w fall
-  -- back to a plain write, putting the `# %%` text into the .ipynb file as is. One group per buffer, so a reload
-  -- (:e!) of the unsaved notebook replaces the handler instead of adding a second one.
+  -- stays until a write succeeds: a `once` handler consumed by a failed conversion would let the next :w write the
+  -- `# %%` text into the .ipynb file as is. One group per buffer, so :e! replaces the handler instead of adding one.
   local group = vim.api.nvim_create_augroup("jupytext_new_notebook_" .. buf, { clear = true })
   vim.api.nvim_create_autocmd("BufWriteCmd", {
     group = group,
@@ -76,9 +74,8 @@ return {
           else
             new_notebook(ev)
           end
-          -- BufReadCmd replaces the read, so there is no BufReadPost and AstroNvim never sees a "real file" here:
-          -- send its `User AstroFile` event itself, which loads the LSP & co. when a notebook is the first file
-          -- (re-running BufReadPost instead would re-detect the filetype as json)
+          -- BufReadCmd replaces the read, so AstroNvim never sees a "real file" here: send its `User AstroFile`
+          -- event itself (re-running BufReadPost instead would re-detect the filetype as json)
           if not vim.b[ev.buf].astrofile_checked then
             vim.b[ev.buf].astrofile_checked = true
             require("astrocore").event "File"

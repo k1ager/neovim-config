@@ -1,6 +1,5 @@
--- Rust, on top of the AstroCommunity rust pack. Debugging goes through rustaceanvim: `:RustLsp debuggables`
--- asks rust-analyzer for the workspace's cargo targets, builds the chosen one and launches it. The mappings
--- put that behind the usual debugger keys.
+-- Rust, on top of the AstroCommunity rust pack. Debugging goes through rustaceanvim's `:RustLsp debuggables`; the
+-- mappings put that behind the usual debugger keys.
 
 ---@type rustaceanvim.RACargoRunnableArgs?
 local last_target
@@ -104,9 +103,9 @@ return {
   },
   {
     "mrcjkb/rustaceanvim",
-    -- rustaceanvim starts rust-analyzer from its ftplugin, which for the first file of a session runs before
-    -- `User AstroFile` loads AstroLSP: the server would start without AstroLSP's `vim.lsp.config` entries
-    -- (clippy, the `target/` exclusion, blink.cmp's capabilities). As a dependency, AstroLSP is set up first.
+    -- rustaceanvim starts rust-analyzer from its ftplugin, which for the first file runs before `User AstroFile` loads
+    -- AstroLSP: the server would start without AstroLSP's `vim.lsp.config` entries. As a dependency, AstroLSP loads
+    -- first.
     dependencies = { "AstroNvim/astrolsp" },
     -- the pack's `config` already writes these opts into `vim.g.rustaceanvim`
     opts = function(_, opts)

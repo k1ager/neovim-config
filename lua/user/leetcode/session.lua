@@ -1,6 +1,5 @@
--- What a LeetCode session is made of in a browser's cookies, and which of the cookies found to use: the
--- cookie names, hosts and login page of LeetCode, and pure functions over rows that
--- lua/user/leetcode/firefox_cookies.lua read. No files, no processes, no plugin.
+-- Which of the cookies found in a browser make a LeetCode session: LeetCode's cookie names, hosts and login page, and
+-- pure functions over the rows that firefox_cookies.lua read. No files, no processes, no plugin.
 local M = {}
 
 -- The two cookies leetcode.nvim needs, and the only ones read.

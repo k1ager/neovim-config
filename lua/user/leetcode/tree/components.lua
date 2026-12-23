@@ -1,6 +1,5 @@
--- The parts of a problem's row in the LeetCode view (lua/user/leetcode/tree/init.lua names them in its renderers):
--- a marker, the status icon, the language icon and "<id>. <title>" in its difficulty's colour, as leetcode.nvim's
--- own picker shows problems (plugin.lua). neo-tree's common components (indent, name) serve the other rows.
+-- The parts of a problem's row in the LeetCode view. neo-tree's common components (indent, name) serve the other
+-- rows.
 local common = require "neo-tree.sources.common.components"
 local get_icon = require("astroui").get_icon
 local plugin = require "user.leetcode.plugin"

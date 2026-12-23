@@ -1,8 +1,8 @@
 -- The git keys of a file buffer inside the whole configuration: they only look (lua/plugins/gitsigns.lua, and the
 -- git parts of astrocore.lua, snacks.lua and diffview.lua there).
---   tests/run.sh git_keys
--- prints "ok: N checks", or what failed and exits with 1. Run it after changing those files and after an update of
--- AstroNvim, gitsigns, snacks or diffview: the keys and actions that are taken out are theirs.
+--   bash tests/run.sh git_keys
+-- Run it after changing those files and after an update of AstroNvim, gitsigns, snacks or diffview: the keys and
+-- actions that are taken out are theirs.
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 harness.whole_config()

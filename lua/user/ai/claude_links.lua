@@ -1,12 +1,8 @@
 -- What <CR> opens in the Claude Code buffer (lua/user/ai/claude_code.lua): the web address or the file the
 -- cursor is on, read from the rows of the terminal. Nothing here touches a window or a job;
 -- tests/claude_code.lua runs it as it is.
---
--- Everything on those rows is text the model, a tool or a web page wrote. It is only ever read, and what is
--- done with it is decided here and in `open_target` there: an `http(s)` address goes to the browser (asked
--- first when it reads as another one, `why`, or had to be put together from more than one row, `joined`), a
--- path opens only when it names a file that exists (asked first when that is outside the directory Claude
--- Code was started in), and nothing is run or expanded.
+-- The rows are text that the model, a tool or a web page wrote: it is only read, and nothing is run or
+-- expanded. An address goes to the browser only as `http(s)`, a path opens only when it names a file that exists.
 local M = {}
 
 local function one_line(text, max)

@@ -66,7 +66,7 @@ M.protected_names = {
   ".lefthook-local.yml",
   -- what this editor's language servers and builds run by themselves when a file of the project is opened
   -- or saved: rust-analyzer builds and runs build.rs and the commands its and cargo's settings name, latexmk
-  -- runs its settings file (Perl). Not all of it: see "Not covered" in docs/ai-sandbox.md.
+  -- runs its settings file (Perl). Not all of it.
   "build.rs",
   ".cargo",
   "rust-analyzer.toml",
@@ -100,8 +100,8 @@ local function protected_name(path, root)
 end
 
 -- Names of files that hold secrets: file tools neither read nor write them. (A command can still read them:
--- that one you see before it runs, unless the chat is set to approve everything.) Whole names of files, in
--- any directory of a project (a directory called .env, as some call a Python environment, is none)...
+-- it is shown before it runs, unless the chat approves everything.) Whole names of files, in any directory of
+-- a project (a directory called .env, as some call a Python environment, is none)...
 local secret_names = {
   ".env",
   ".envrc",
