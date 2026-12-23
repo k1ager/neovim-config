@@ -61,7 +61,8 @@ local function before_closing(win)
   close_extras(tab)
 end
 
---- solutions.close's first step, before it deletes `buf`, an open problem's solution: before_closing for its window.
+--- For solutions.close, once it is certain that `buf`, an open problem's solution, closes: before_closing for its
+--- window.
 ---@param buf integer
 function M.before_problem_closes(buf)
   local problem = vim.iter(plugin.open_problems()):find(function(open) return open.bufnr == buf end)

@@ -229,9 +229,8 @@ function Console:switch_tab()
   else
     self.tab = "testcase"
     -- (the case whose result was on screen)
-    if self.model and self.model.cases[self.result_selected] and self.case_bufs[self.result_selected] then
-      self.selected = self.result_selected
-    end
+    local case = self.model and self.model.cases[self.result_selected] and self:case_of_result()
+    if case and self.case_bufs[case] then self.selected = case end
   end
   self:show(false)
 end
@@ -345,10 +344,25 @@ function Console:toggle_source()
   self:show(false)
 end
 
---- The number of the case on screen, in either tab.
----@return integer
+-- The number of the testcase whose result the Test Result tab shows, among the cases as they are now: they can have
+-- been changed, added and removed since. Nil when it is none of them.
+function Console:case_of_result()
+  local number, list = self.result_selected, self:read_cases()
+  local input = self.model.cases[number].input
+  -- (what reads the cases next says what is wrong with them)
+  if not input or not list then return number end
+  local function is_it(i)
+    return list[i] ~= nil and vim.deep_equal(vim.tbl_map(untrusted.show_invisible, list[i]), input)
+  end
+  return is_it(number) and number or vim.iter(ipairs(list)):find(is_it)
+end
+
+--- The number of the case on screen, in either tab; nil when a result is on screen whose case is gone.
+---@return integer?
 function Console:case_on_screen()
-  if self.tab == "result" and self.model and self.model.cases[self.result_selected] then return self.result_selected end
+  if self.tab == "result" and self.model and self.model.cases[self.result_selected] then
+    return self:case_of_result()
+  end
   if not self.source_buf then return self.selected end
   local row = self:shown() and self.tab == "testcase" and vim.api.nvim_win_get_cursor(self.win)[1] or 1
   return cases.source_case_at(editor.lines(self.source_buf), row, self.shape)

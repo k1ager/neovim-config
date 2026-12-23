@@ -9,6 +9,8 @@ local M = {}
 local VERDICT = "not LeetCode's verdict"
 -- How much is shown of what the driver itself printed as it died, and of a line of the solution.
 local STDERR_MAX_BYTES, STDERR_MAX_LINES, SOURCE_MAX_BYTES = 4096, 20, 200
+-- (driver.py sends fewer)
+local MAX_FRAMES = 10
 
 ---@class user.leetcode.localrun.End how the driver's process ended
 ---@field stopped "user"|"time"|"output"? why it was killed, when it was
@@ -39,6 +41,12 @@ end
 
 local function text(value) return type(value) == "string" and value or "" end
 
+-- `value` when it is a whole number from `least` on that a count or a line can be, else nil.
+local function whole(value, least)
+  local is_whole = type(value) == "number" and value % 1 == 0 and value >= least and value < 2 ^ 31
+  return is_whole and value or nil
+end
+
 local function shown(value) return untrusted.lines(text(value), result.FIELD_MAX_BYTES, result.FIELD_MAX_LINES) end
 
 local function frame(line, words) return { line = line, text = untrusted.one_line(words, SOURCE_MAX_BYTES) } end
@@ -47,11 +55,12 @@ local function frame(line, words) return { line = line, text = untrusted.one_lin
 local function frames_of(failure)
   local frames = {}
   for _, item in ipairs(type(failure.frames) == "table" and failure.frames or {}) do
-    if type(item) == "table" and type(item[1]) == "number" then
+    if #frames == MAX_FRAMES then break end
+    if type(item) == "table" and whole(item[1], 1) then
       frames[#frames + 1] = frame(item[1], ("%s: %s"):format(text(item[2]), text(item[3])))
     end
   end
-  if type(failure.skipped) == "number" and failure.skipped > 0 then
+  if whole(failure.skipped, 1) then
     table.insert(frames, #frames / 2 + 1, { text = ("... (%d more calls)"):format(failure.skipped) })
   end
   return frames
@@ -108,7 +117,7 @@ local function block_of(case, record, missing, run)
     end
   else
     block.output = shown(record.output)
-    if type(record.output_bytes) == "number" and record.output_bytes > #text(record.output) then
+    if whole(record.output_bytes, #text(record.output) + 1) then
       note(("The output has %d bytes, of which the first are shown."):format(record.output_bytes))
     end
   end
@@ -116,6 +125,10 @@ local function block_of(case, record, missing, run)
   if meaning == COMPARED.differs and run.many_answers then
     block.pass = nil
     note "The description takes more than one answer: LeetCode may accept this one."
+  end
+  -- (an output that is a list of lists)
+  if meaning == COMPARED.differs and run.job.any_order and vim.startswith(text(record.output), "[[") then
+    note "Only the order of the outer list was disregarded: LeetCode may disregard the order inside its lists too."
   end
   if text(record.printed) ~= "" then block.stdout = shown(record.printed) end
   if record.printed_cut == true then note "More was printed than is shown." end
@@ -159,7 +172,7 @@ end
 function M.model(records, run)
   local by_index, started, refused, ended = {}, nil, nil, false
   for _, record in ipairs(records) do
-    if record.event == "case" and record.index then by_index[record.index] = record end
+    if record.event == "case" and whole(record.index, 1) then by_index[record.index] = record end
     if record.event == "start" then started = record end
     if record.event == "refused" then refused = record end
     if record.event == "end" then ended = true end
@@ -169,7 +182,7 @@ function M.model(records, run)
   if refused then
     local model = model_of { "Nothing was run:" }
     model.error_lines = shown(refused.reason)
-    if type(refused.line) == "number" then
+    if whole(refused.line, 1) then
       model.frames = { frame(refused.line, vim.trim(job.code[refused.line - job.first_line + 1] or "")) }
     end
     return model, "nothing was run"

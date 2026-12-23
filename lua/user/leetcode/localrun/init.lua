@@ -11,12 +11,9 @@ local function collecting() return require "user.leetcode.localrun.collect" end
 local function request() return require "user.leetcode.localrun.request" end
 local function report() return require "user.leetcode.localrun.report" end
 
--- The first MAX_BYTES bytes of the file `path` ("" when the driver ended before it made it), and whether there are
--- more.
-local function read(path)
-  local fd = vim.uv.fs_open(path, "r", 0)
-  if not fd then return "", false end
-  local text = vim.uv.fs_read(fd, MAX_BYTES + 1, 0) or ""
+-- The first MAX_BYTES bytes of the open file `fd`, which it closes, and whether there are more.
+local function read(fd)
+  local text = assert(vim.uv.fs_read(fd, MAX_BYTES + 1, 0))
   vim.uv.fs_close(fd)
   return text:sub(1, MAX_BYTES), #text > MAX_BYTES
 end
@@ -26,6 +23,8 @@ end
 local function start(python, job, dir, on_end)
   local request_path, results_path = vim.fs.joinpath(dir, "request.json"), vim.fs.joinpath(dir, "results.jsonl")
   request().write(request_path, request().build(job))
+  -- (made and kept open here: by its name the solution can put a pipe in its place, which would hold Neovim up)
+  local results = assert(vim.uv.fs_open(results_path, "wx+", tonumber("600", 8)))
 
   local process, timer
   local printed, bytes, stopped, over = {}, 0, nil, false
@@ -46,11 +45,12 @@ local function start(python, job, dir, on_end)
   end
 
   local command = request().command(python, collecting().driver(), request_path, results_path)
-  process = vim.system(command, { cwd = dir, detach = true, stdout = keep, stderr = keep }, function(result)
+  local options = { cwd = dir, detach = true, stdout = keep, stderr = keep }
+  local spawned, started = pcall(vim.system, command, options, function(result)
     over = true
     kill_group()
     timer:close()
-    local written, more = read(results_path)
+    local written, more = read(results)
     on_end(written, {
       stopped = stopped,
       unread = more,
@@ -59,6 +59,11 @@ local function start(python, job, dir, on_end)
       stderr = table.concat(printed),
     })
   end)
+  if not spawned then
+    vim.uv.fs_close(results)
+    error(started, 0)
+  end
+  process = started
   timer = assert(vim.uv.new_timer())
   timer:start(request().run_seconds(#job.cases) * 1000, 0, function() stop "time" end)
   return stop

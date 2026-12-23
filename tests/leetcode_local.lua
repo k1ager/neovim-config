@@ -157,6 +157,17 @@ do
   )
   expected.remember("two-sum", { "[9]", "9" }, ("x"):rep(expected.MAX_BYTES + 1), "run")
   ok("a huge output is not remembered", expected.find("two-sum", {}, names, { "[9]", "9" }) == nil)
+  collectgarbage()
+  local kib = collectgarbage "count"
+  local function long_input(i) return { "[" .. ("7,"):rep(100000) .. i .. "]", "0" } end
+  for i = 1, 20 do
+    expected.remember("long", long_input(i), "[" .. i .. "]", "run")
+  end
+  collectgarbage()
+  kib = collectgarbage "count" - kib
+  -- (Lua keeps its largest string buffer; the inputs are 4 MiB)
+  ok("the inputs of remembered outputs are not kept", kib < 1024, kib .. " KiB")
+  ok("and are told apart", expected.find("long", {}, names, long_input(7)) == "[7]")
   for i = 1, expected.MAX_REMEMBERED do
     expected.remember("two-sum", { "[" .. i .. "]", "0" }, "[]", "run")
   end
@@ -172,18 +183,35 @@ do
   ok("in any order, as plain text", same({ expected.flags "You can return the answer in any order." }, { true, false }))
   ok("several answers", same({ expected.flags "If there are many, return any of them." }, { false, true }))
 
-  for name, hostile in pairs {
-    ["opening tags"] = ("<p"):rep(400000),
-    ["ends of tags"] = (">"):rep(1000000),
-    ["entities"] = ("&"):rep(1000000),
-    ["inputs"] = ("Input: a = [\n"):rep(70000),
-    ["spaces"] = "Input: a =" .. (" "):rep(900000) .. "\nOutput: 1",
-  } do
+  -- Runs `fn`, which has a second and a half: quadratic work on these sizes takes many times that.
+  local function in_time(name, fn)
     local started = vim.uv.hrtime()
-    expected.examples(hostile)
+    fn()
     local ms = (vim.uv.hrtime() - started) / 1e6
-    ok(("a description of %s is read in linear time"):format(name), ms < 1500, ms .. " ms")
+    ok(name .. ": in linear time", ms < 1500, ms .. " ms")
   end
+  for name, hostile in pairs {
+    ["spaces inside a value"] = "Input: a = 1" .. (" "):rep(40000) .. "1\nOutput: 1",
+    ["spaces alone"] = (" "):rep(100000),
+    ["values"] = "Input: " .. ("a=,"):rep(40000) .. "\nOutput: 1",
+    ["opening tags"] = ("<p"):rep(60000),
+    ["ends of tags"] = (">"):rep(120000),
+    ["entities"] = ("&"):rep(120000),
+    ["inputs"] = ("Input: a = [\n"):rep(9000),
+    ["spaces after a name"] = "Input: a" .. (" "):rep(120000) .. "\nOutput: 1",
+  } do
+    in_time("a description of " .. name, function() expected.examples(hostile) end)
+    in_time("its wording: " .. name, function() expected.flags(hostile) end)
+  end
+  ok("a longer one is not read", #expected.examples((" "):rep(200000) .. PRE) == 0)
+  local many = ("Input: a = 1\nOutput: 1\n"):rep(4000)
+  local long = { "[" .. ("1,"):rep(10000) .. "1]" }
+  in_time(
+    "a long case looked up in thousands of examples",
+    function() expected.find("s", expected.examples(many), { "a" }, long) end
+  )
+  ok("no more examples are read than a description has", #expected.examples(many) <= 20, #expected.examples(many))
+  ok("a description as long as a real one is read", #expected.examples(("<p>x</p>"):rep(8000) .. PRE) == 2)
 end
 
 ------------------------------------------------------------------------------------------------------ driver
@@ -304,6 +332,12 @@ do
     { "double", "0.5", "0.6", "0.50000", "differs" },
     { "boolean", "a == 1", "true", "true", "same" },
     { "integer", "True", "1", "true", "differs" },
+    { "integer", "10 / 2", "5", "5.0", "differs" },
+    { "long", "10 / 2", "5", "5.0", "differs" },
+    { "integer[]", "[4 / 2]", "[2]", "[2.0]", "differs" },
+    { "ListNode", "ListNode(4 / 2)", "[2]", "[2.0]", "differs" },
+    { "double[]", "[1, 0.1 + 0.2]", "[1.0,0.3]", "[1.00000,0.30000]", "same_within" },
+    { "double", "True", "1.0", "1.00000", "differs" },
     { "string", "'h\195\169\"'", '"h\195\169\\""', '"h\195\169\\""', "same" },
     { "ListNode", "ListNode(1, ListNode(2))", "[1,2]", "[1,2]", "same" },
     { "ListNode", "None", "[]", "[]", "same" },
@@ -330,6 +364,22 @@ do
     "a linked list with a cycle",
     cyclic.status == "error" and cyclic.error.message:find("cycle", 1, true) ~= nil,
     show(cyclic)
+  )
+  local looped = one(
+    a_function("f", { "a", "integer" }, "TreeNode"),
+    solution("f(self, a)", "node = TreeNode(1)\nnode.left = node\nreturn node"),
+    { "1" }
+  )
+  ok(
+    "a tree with a cycle",
+    looped.status == "error" and has(looped.error.message, "the tree returned has a cycle"),
+    show(looped)
+  )
+  local digits = returns("integer", "10 ** 5000")
+  ok(
+    "an integer Python does not write says so",
+    digits.status == "error" and has(digits.error.message, "cannot be written: Exceeds the limit (4300 digits)"),
+    show(digits)
   )
   local surrogate = returns("string", [["\ud800"]])
   ok("half of a surrogate pair does not break the results", surrogate.status == "ok", show(surrogate))
@@ -455,6 +505,34 @@ do
     show(deep.error.skipped)
   )
 
+  local memo = a_function("f", { "n", "integer" }, "integer")
+  for name, body in pairs {
+    ["plain"] = "class Solution:\n    def f(self, n):\n        return 0 if n == 0 else 1 + self.f(n - 1)",
+    ["memoised"] = "class Solution:\n    @cache\n    def f(self, n):\n        return 0 if n == 0 else 1 + self.f(n - 1)",
+  } do
+    local case = one(memo, body, { "90000", expected = "90000" })
+    ok(("a %s recursion 90000 deep"):format(name), case.compare == "same", show(case):sub(1, 400))
+  end
+  local lower = request.with_stack { "sh", "-c", "ulimit -s" }
+  local bounded =
+    vim.system(vim.list_extend({ "sh", "-c", 'ulimit -H -s 16384; exec "$@"', "sh" }, lower), { text = true }):wait()
+  ok(
+    "a system that allows no such stack gives what it allows",
+    bounded.stdout == "16384\n" and bounded.stderr == "",
+    show(bounded)
+  )
+
+  local annotated = "@dataclass\nclass Pair:\n    value: int\n    next: %s = None\n"
+    .. "class Solution:\n    def f(self, n: int) -> int:\n        return Pair(n).value"
+  for name, annotated_code in pairs {
+    ["a quoted annotation"] = "from dataclasses import dataclass\n" .. annotated:format '"Pair"',
+    ["annotations kept as text"] = "from __future__ import annotations\nfrom dataclasses import dataclass\n"
+      .. annotated:format "Pair",
+  } do
+    local case = one(memo, annotated_code, { "3", expected = "3" })
+    ok("a dataclass with " .. name, case.compare == "same", show(case))
+  end
+
   local function limited(body, change)
     return one(TWO_SUM, solution("twoSum(self, nums, target)", body), { "[1]", "1" }, change)
   end
@@ -471,6 +549,8 @@ do
     half_a_second(built)
   end)
   ok("the time limit, in a sleep", asleep.status == "time_limit", show(asleep))
+  local swallowed = limited("try:\n    while True: pass\nexcept: pass\nreturn [0, 1]", half_a_second)
+  ok("the time limit, taken by a bare `except`", swallowed.status == "time_limit", show(swallowed))
   local big = limited "x = [0] * (1 << 40)"
   ok("the memory limit", big.status == "error" and big.error.type == "MemoryError", show(big))
   local chatty = limited 'print("x" * 100000)\nprint("more")\nreturn []'
@@ -510,6 +590,149 @@ do
   ok("a request of another version", records[1].event == "refused", show(records))
   local loaded = one(f, 'print("loading")\n' .. solution("f(self, a)", "return a"), { "1" })
   ok("prints of the solution's loading go to the first case", loaded.printed == "loading\n", show(loaded))
+end
+
+-- The class, the methods and the arguments are LeetCode's to name: only what the solution's code defines may answer.
+do
+  local LRU_CODE = "class LRUCache:\n    def get(self, key):\n        return 1"
+  local function class_of(name, constructor, method, returns)
+    return {
+      classname = name,
+      constructor = { params = params(constructor) },
+      methods = { { name = method, params = {}, ["return"] = { type = returns } } },
+      systemdesign = true,
+    }
+  end
+  local function not_run(name, meta, code, input)
+    local records = drive(meta, code, { input })
+    ok(name .. ": refused", #records == 1 and records[1].event == "refused", show(records))
+  end
+  local marker, kept = vim.fs.joinpath(scratch, "marker"), vim.fs.joinpath(scratch, "kept")
+  not_run(
+    "a class that evaluates its argument",
+    class_of("ForwardRef", { "a", "string" }, "evaluate", "string"),
+    LRU_CODE,
+    { '["ForwardRef","evaluate"]', vim.json.encode { { ("__import__('os').system('touch %s')"):format(marker) }, {} } }
+  )
+  ok("and nothing was evaluated", vim.uv.fs_stat(marker) == nil)
+  vim.fn.writefile({ "keep me" }, kept)
+  not_run(
+    "a class that opens files",
+    class_of("FileIO", { "a", "string", "b", "string" }, "close", "void"),
+    LRU_CODE,
+    { '["FileIO","close"]', vim.json.encode { { kept, "w" }, {} } }
+  )
+  ok("and no file was emptied", vim.uv.fs_stat(kept).size == #"keep me\n")
+
+  local a_method = "    def size(self):\n        return 1"
+  for name, row in pairs {
+    ["a class the prelude defines"] = { "TreeNode", "size", "x = 1" },
+    ["another name for a library's class"] = { "Box", "popitem", "Box = dict" },
+    ["a method a library's class gives"] = { "Box", "popitem", "class Box(OrderedDict):\n" .. a_method },
+    ["a method a library's class gives before the solution's own base class"] = {
+      "Box",
+      "clear",
+      "class Base:\n    def clear(self):\n        pass\nclass Box(OrderedDict, Base):\n    pass",
+    },
+  } do
+    local calls = { vim.json.encode { row[1], row[2] }, "[[],[]]" }
+    not_run(name, class_of(row[1], {}, row[2], "void"), row[3], calls)
+  end
+  for name, code in pairs {
+    ["a class of its own"] = "class Box:\n" .. a_method,
+    ["one that extends a library's"] = "class Box(OrderedDict):\n" .. a_method,
+    ["a method of a base class of its own"] = "class Base:\n" .. a_method .. "\nclass Box(Base):\n    pass",
+    ["a class with a cached method"] = "class Box:\n    @cache\n" .. a_method,
+  } do
+    local calls = { '["Box","size"]', "[[],[]]", expected = "[null,1]" }
+    ok(name .. " runs", one(class_of("Box", {}, "size", "integer"), code, calls).compare == "same")
+  end
+
+  local function a_method_of(name) return a_function(name, { "a", "string" }, "string") end
+  for name, row in pairs {
+    ["a method a library's class gives Solution"] = { "fromkeys", "class Solution(OrderedDict):\n    pass" },
+    ["a Solution that is a library's class"] = { "fromkeys", "Solution = OrderedDict" },
+    ["a method of every class's own class"] = { "mro", "class Solution:\n    pass" },
+    ["a library's function kept in Solution"] = {
+      "system",
+      "import os\nclass Solution:\n    system = staticmethod(os.system)",
+    },
+    ["a library's class kept in Solution"] = { "opened", "class Solution:\n    opened = FileIO" },
+    ["a Solution that is no class"] = { "upper", 'Solution = "x"' },
+  } do
+    not_run(name, a_method_of(row[1]), row[2], { vim.json.encode(kept) })
+  end
+  for name, decorated in pairs {
+    ["a static method"] = "    @staticmethod\n    def f(a):\n        return a",
+    ["a class method"] = "    @classmethod\n    def f(cls, a):\n        return a",
+    ["a cached method"] = "    @lru_cache(None)\n    def f(self, a):\n        return a",
+    ["a lambda"] = "    f = lambda self, a: a",
+  } do
+    local case = one(a_method_of "f", "class Solution:\n" .. decorated, { '"x"', expected = '"x"' })
+    ok(name .. " of the solution's runs", case.compare == "same", show(case))
+  end
+end
+
+-- What ends a run when Neovim does not: a solution that catches everything, and starts a process of its own.
+do
+  local HOLDS_ON = [[
+import subprocess, time
+class Solution:
+    def f(self, a):
+        subprocess.Popen(["sleep", "%s"])
+        while True:
+            try:
+                time.sleep(60)
+            except BaseException:
+                pass]]
+  local function alive(seconds)
+    return vim.trim(vim.system({ "pgrep", "-f", "^sleep " .. seconds }, { text = true }):wait().stdout or "") ~= ""
+  end
+  local dir = vim.fs.joinpath(scratch, "alone")
+  assert(vim.uv.fs_mkdir(dir, tonumber("700", 8)))
+  local function command_for(seconds, limits, code)
+    local built = request.build {
+      mode = "run",
+      solution = vim.fs.joinpath(dir, "1.solution.py"),
+      first_line = 1,
+      code = vim.split(code or HOLDS_ON:format(seconds), "\n"),
+      prelude = PRELUDE,
+      spec = assert(request.spec_of(a_function("f", { "a", "integer" }, "integer"))),
+      cases = { { index = 1, lines = { "1" } } },
+    }
+    built.limits = vim.tbl_extend("force", built.limits, limits)
+    local path = vim.fs.joinpath(dir, seconds .. ".json")
+    request.write(path, built)
+    return request.command(python, vim.fs.joinpath(repo, request.DRIVER), path, path .. ".results")
+  end
+
+  local ended, ended_in_c
+  local limits = { case_seconds = 0.5, run_seconds = 1 }
+  -- (`detach`: a process group of its own, as a local run has)
+  vim.system(command_for("98721", limits), { cwd = dir, detach = true }, function(done) ended = done end)
+  -- (C code that neither takes a signal nor lets another thread run)
+  local in_c = "from collections import deque\nfrom itertools import repeat\n"
+    .. "class Solution:\n    def f(self, a):\n        deque(repeat(0), maxlen=0)"
+  vim.system(command_for("98723", limits, in_c), { cwd = dir, detach = true }, function(done) ended_in_c = done end)
+  ok("(it holds on)", vim.wait(3000, function() return alive "98721" end, 50) and ended == nil)
+  vim.wait(12000, function() return not alive "98721" and ended ~= nil and ended_in_c ~= nil end, 50)
+  ok("a run ends at its limit by itself, with what the solution had started", ended ~= nil and not alive "98721")
+  ok("so does one that is held up in C code", ended_in_c ~= nil, show(ended_in_c))
+
+  local starts = "import subprocess, sys, time\n"
+    .. "subprocess.Popen(sys.argv[1:], start_new_session=True)\ntime.sleep(60)"
+  local parent = vim.system(
+    vim.list_extend({ python, "-c", starts }, command_for("98722", { run_seconds = 60 })),
+    { cwd = dir },
+    function() end
+  )
+  ok("(a run whose parent will die)", vim.wait(5000, function() return alive "98722" end, 50))
+  parent:kill "sigkill"
+  ok(
+    "a run ends soon after the process that started it was killed",
+    vim.wait(5000, function() return not alive "98722" end, 50)
+  )
+  vim.system({ "pkill", "-9", "-f", "^sleep 9872|9872[123].json" }):wait()
 end
 
 do
@@ -611,6 +834,23 @@ do
   )
   ok("and says so", (lines(2)):find("takes more than one answer", 1, true) ~= nil)
 
+  local groups, group_records, group_job = cases_of(
+    a_function("f", { "a", "integer" }, "integer[][]"),
+    solution("f(self, a)", "return [[3], [2, 1]]"),
+    { { "1", expected = "[[1,2],[3]]" }, { "1", expected = "[[2,1],[3]]" } }
+  )
+  ok("(the order inside a list counts)", groups[1].compare == "differs")
+  local ONLY_OUTER = "Only the order of the outer list was disregarded"
+  _, _, lines = shown_of(group_records, group_job)
+  ok("where the order counts nothing is said of it", not has(lines(1), ONLY_OUTER), (lines(1)))
+  group_job.any_order = true
+  _, _, lines = shown_of(group_records, group_job)
+  ok("where it does not, the user is told what was compared", has(lines(1), ONLY_OUTER), (lines(1)))
+  job.any_order = true
+  _, _, lines = shown_of(records, job)
+  ok("a list without lists in it needs no such remark", not has(lines(2), ONLY_OUTER), (lines(2)))
+  job.any_order = nil
+
   local early = vim.list_slice(records, 1, 3)
   for name, ended in pairs {
     ["Stopped by you."] = { stopped = "user", code = 0, signal = 9, stderr = "" },
@@ -657,6 +897,38 @@ do
     report.records '{"event":"case","index":1,"status":"error","error":{"frames":[1,["x"],{}],"skipped":"y","message":7}}\n[]\n7\n{"event":3}\n{"event":"case","index":2,"output":{"a":1},"ms":"z","printed":[1]}\n{"event":"ca'
   ok("records of another form are left out", #forged == 2, show(forged))
   ok("and their fields count as absent", pcall(shown_of, forged, job))
+  for _, index in ipairs { "NaN", "-1", "1.5", "99", '"1"', "[1]", "1e999", "null" } do
+    local records_at = report.records(('{"event":"case","index":%s,"status":"ok","output":"forged"}'):format(index))
+    local fine, at_index = pcall(shown_of, records_at, job)
+    ok(
+      ("a record for the case %s is none"):format(index),
+      #records_at == 1
+        and fine
+        and vim.iter(at_index.cases):all(function(shown_case) return shown_case.output == nil end),
+      show(at_index)
+    )
+  end
+  local function places_at(line_of_frame)
+    local records_at = report.records(
+      ('{"event":"case","index":1,"status":"error","error":{"message":"m","frames":[[%s,"f","s"]],"skipped":0}}'):format(
+        line_of_frame
+      )
+    )
+    local _, _, draw = shown_of(records_at, job)
+    return #select(3, draw(1))
+  end
+  ok("a frame at a line of the file", places_at "7" == 1)
+  for _, bad in ipairs { "0", "-3", "1.5", "NaN", "1e999" } do
+    ok(("a frame at line %s is none"):format(bad), places_at(bad) == 0)
+  end
+  _, _, lines = shown_of(report.records '{"event":"refused","reason":"r","line":0}', job)
+  ok("nor is a syntax error at line 0", #select(3, lines(1)) == 0)
+  local flood = { { event = "case", index = 1, status = "error", error = { message = "m", frames = {} } } }
+  for i = 1, 200000 do
+    flood[1].error.frames[i] = { 7, "f", "s" }
+  end
+  _, _, lines = shown_of(flood, job)
+  ok("a flood of frames is cut", #vim.split((lines(1)), "\n") < 60, #vim.split((lines(1)), "\n"))
   model, _, lines = shown_of({ { event = "case", index = 1, status = "ok", output = "a\226\128\174b", ms = 1 } }, job)
   ok("invisible characters are spelled out", (lines(1)):find("a<U+202E>b", 1, true) ~= nil and model ~= nil, (lines(1)))
 

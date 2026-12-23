@@ -112,13 +112,22 @@ local function complete(config)
 end
 
 -- The adapter: nvim-dap-python's, once the request is written. nvim-dap calls this at every launch, a restart's too,
--- which so debugs the solution as it is then.
+-- which so debugs the solution as it is then. The adapter starts in the requests' directory: Python looks for the
+-- debugger's own modules in the directory it starts in first, which would be the current tab's, any project's. The
+-- solution inherits its stack.
 local function adapter(on_adapter, config)
   local python = require("dap").adapters.python
   if type(python) ~= "function" then
     return collecting().tell "the Python debugger (debugpy) is not set up: see :Mason."
   end
-  if complete(config) then python(on_adapter, config) end
+  if not complete(config) then return end
+  python(function(resolved)
+    local command = { resolved.command, unpack(resolved.args or {}) }
+    command = require("user.leetcode.localrun.request").with_stack(command)
+    resolved.command, resolved.args = command[1], vim.list_slice(command, 2)
+    resolved.options = vim.tbl_extend("force", resolved.options or {}, { cwd = request_dir })
+    on_adapter(resolved)
+  end, config)
 end
 
 --- Teaches nvim-dap to debug testcases: called as nvim-dap is set up.
@@ -132,6 +141,11 @@ function M.register(dap)
     for _, filter in ipairs(capabilities and capabilities.exceptionBreakpointFilters or {}) do
       if filter.filter == "userUnhandled" then filter.default = true end
     end
+  end
+  -- (what is printed can have LeetCode's text in it: the case's strings, the expected output)
+  dap.listeners.before.event_output["user.leetcode"] = function(session, body)
+    if session.config.type ~= M.TYPE then return end
+    body.output = require("user.leetcode.untrusted").show_invisible(body.output)
   end
   -- (the solution's window takes no other buffer, and the user may be in another tab)
   dap.defaults[M.TYPE].switchbuf = "usetab"
@@ -153,8 +167,10 @@ function M.start(console)
   if #sessions() > 0 then
     return collecting().tell "a testcase is being debugged: <Leader>dQ ends that, <Leader>dr starts it again."
   end
+  local case = console:case_on_screen()
+  if not case then return collecting().tell "the case of this result is not among the testcases any more." end
   vim.api.nvim_set_current_win(console.problem.winid)
-  dap.run(config_of(console, console:case_on_screen()))
+  dap.run(config_of(console, case))
 end
 
 -- Hides the panel of a problem whose tab has the debugger's window, and shows it again once that is closed.

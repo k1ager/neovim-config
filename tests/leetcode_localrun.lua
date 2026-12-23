@@ -65,7 +65,7 @@ local run, err = xpcall(function()
   local function panel_lines() return api.nvim_buf_get_lines(panel_buf(), 0, -1, false) end
   local function shown() return table.concat(panel_lines(), "\n") end
   local function winbar() return vim.wo[panel.window(tab)].winbar end
-  --- Makes `body` the method's, from line 10 of the solution's file on.
+  --- Makes `body` the method's; it starts at `first_body_line` of the solution's file.
   local first_body_line
   local function solve(body)
     local section = assert(plugin.code_section(tab))
@@ -277,6 +277,12 @@ local run, err = xpcall(function()
     shown()
   )
   wait_for("the solution's own process", function() return sleepers "98701" ~= "" end)
+  local request_file = vim.fn.glob(vim.fs.dirname(vim.fn.tempname()) .. "/*/request.json")
+  ok(
+    "its directory is one only you can enter",
+    vim.uv.fs_stat(vim.fs.dirname(request_file)).mode % 512 == tonumber("700", 8),
+    request_file
+  )
   mark = #notes
   asked = #lc.requests
   vim.cmd "Leet run"
@@ -294,6 +300,25 @@ local run, err = xpcall(function()
     sleepers "98701"
   )
   nothing_left "a run stopped by hand"
+
+  local LEAVES = "import subprocess\nsubprocess.Popen(['sleep', '%s'], start_new_session=%s)\n%s"
+  solve(LEAVES:format("98707", "True", "while True:\n    pass"))
+  api.nvim_set_current_win(q.winid)
+  press "<Leader>Lx"
+  wait_for("the solution's own process", function() return sleepers "98707" ~= "" end)
+  press "<Leader>Lx"
+  ok(
+    "a process that left the run's group does not keep a stopped run open",
+    vim.wait(2000, function() return not going() end, 10)
+  )
+  vim.system({ "pkill", "-f", "^sleep 98707" }):wait()
+  wait_for("the run to end", function() return not going() end)
+  solve(LEAVES:format("98708", "False", "return [0, 1]"))
+  local began = vim.uv.hrtime()
+  run_here(20000)
+  local took = (vim.uv.hrtime() - began) / 1e9
+  ok("nor does one in the group keep a finished run open", took < 5 and sleepers "98708" == "", took)
+  ok("whose results are whole", has(shown(), "3 cases: ") and not has(shown(), "The run"), shown())
 
   request.LIMITS.case_seconds = 0.5
   solve(HANGS:format "98702")
@@ -327,6 +352,28 @@ local run, err = xpcall(function()
   run_here()
   ok("a crash names its signal", has(shown(), "The run was ended by signal 11."), shown())
   nothing_left "a crash"
+
+  -- a solution can do as it likes in the run's directory
+  local FORGES = "import os\nwith open('results.jsonl', 'a') as results:\n    results.write('%s\\n')\nos._exit(0)"
+  solve(FORGES:format '{"event":"case","index":NaN,"status":"ok"}')
+  api.nvim_set_current_win(q.winid)
+  press "<Leader>Lx"
+  vim.wait(5000, function() return not has(shown(), "Running") end, 10)
+  ok("a record for no case leaves the panel right", has(shown(), "The run ended early"), shown())
+  solve(
+    FORGES:format '{"event":"case","index":1,"status":"error","error":{"message":"m","frames":[[900,"g","s"],[0,"f","s"]],"skipped":0}}'
+  )
+  run_here()
+  ok("<Leader>Lj, with a line 0 and one past the end", (pcall(press, "<Leader>Lj")))
+  ok(
+    "goes to the solution's last line",
+    api.nvim_win_get_cursor(q.winid)[1] == api.nvim_buf_line_count(q.bufnr),
+    api.nvim_win_get_cursor(q.winid)[1]
+  )
+  solve "import os\nos.remove('results.jsonl')\nos.mkfifo('results.jsonl')\nreturn [0, 1]"
+  run_here()
+  ok("a pipe in place of the results does not hold Neovim up", has(shown(), "Case 1: same as expected"), shown())
+  nothing_left "a run that replaced its files"
   request.LIMITS.case_seconds = 5
 
   --- The callback that ends a run as Neovim quits.
@@ -340,6 +387,7 @@ local run, err = xpcall(function()
   press "<Leader>Lx"
   wait_for("the solution's own process", function() return sleepers "98703" ~= "" end)
   assert(on_quit(), "no VimLeavePre autocommand").callback {}
+  ok("the run's directory goes as Neovim quits", #leftovers() == leftovers_before, vim.inspect(leftovers()))
   -- (Neovim runs no callback any more as it quits: this waits without running its event loop)
   local alive = assert(io.popen "sleep 0.3; pgrep -f '^sleep 98703'"):read "*a"
   ok("a run ends as Neovim quits, with what it had started", alive == "", alive)

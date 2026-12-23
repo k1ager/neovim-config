@@ -42,23 +42,36 @@ function M.on_leave()
   augroup = nil
 end
 
+-- Asks whether to save the edits of the solution `buf`, and does so. Returns whether it may close now: not after
+-- Cancel, nor when it could not be saved.
+local function settle_edits(buf)
+  if not vim.bo[buf].modified then return true end
+  local name = vim.api.nvim_buf_get_name(buf)
+  local answer = vim.fn.confirm(('Save changes to "%s"?'):format(name), "&Yes\n&No\n&Cancel", 1, "Question")
+  if answer == 2 then
+    -- (else its write as the window closes would save them)
+    vim.bo[buf].modified = false
+  elseif answer == 1 then
+    local written, err = pcall(vim.api.nvim_buf_call, buf, function() vim.cmd.update { mods = { confirm = true } } end)
+    if not written then
+      vim.notify(("LeetCode: could not save %s: %s"):format(name, err), vim.log.levels.ERROR)
+      return false
+    end
+  end
+  return not vim.bo[buf].modified
+end
+
 --- Closes the problem whose solution is `buf`, from any tab, asking first whether to save its edits (Cancel keeps
---- it open). The one way to close a problem.
+--- it open, as it is). The one way to close a problem.
 ---@param buf integer
 function M.close(buf)
   if buffers.kind(buf) ~= "solution" then
     error(("LeetCode: buffer %d is no open problem's solution"):format(buf), 2)
   end
+  if not settle_edits(buf) then return end
   require("user.leetcode.localrun.anchor").before_problem_closes(buf)
   -- (Neovim closes the solution's window, wherever it is; leetcode.nvim then closes the rest of the problem)
-  local deleted, err = pcall(vim.cmd.bdelete, { args = { buf }, mods = { confirm = true } })
-  -- Cancel to the question keeps the buffer modified (as does a save that failed, which Neovim reports), and
-  -- :bdelete then fails with E516: the problem stays open, as asked.
-  local kept = not deleted
-    and tostring(err):find("E516:", 1, true)
-    and vim.api.nvim_buf_is_loaded(buf)
-    and vim.bo[buf].modified
-  if not deleted and not kept then error(err, 0) end
+  vim.cmd.bdelete { args = { buf } }
 end
 
 --- Resets the code of the current tab's problem to LeetCode's template, after a question (undo: `u`).

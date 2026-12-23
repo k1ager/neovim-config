@@ -255,6 +255,115 @@ local run, err = xpcall(function()
     #api.nvim_list_tabpages()
   )
 
+  dap.continue()
+  wait_for("the program's end", ended)
+
+  -- the debugger's own code is the one installed, whatever the current tab's directory has
+  local hostile = vim.fs.joinpath(vim.fn.stdpath "cache", "hostile")
+  local ran = hostile .. "/ran"
+  vim.fn.mkdir(hostile .. "/debugpy/adapter", "p")
+  vim.fn.writefile({}, hostile .. "/debugpy/__init__.py")
+  vim.fn.writefile(
+    { "import pathlib", ("pathlib.Path(%q).touch()"):format(ran) },
+    hostile .. "/debugpy/adapter/__main__.py"
+  )
+  start()
+  wait_for("the breakpoint", stopped)
+  vim.cmd("tabnew | tcd " .. vim.fn.fnameescape(hostile))
+  local hostile_tab, first = api.nvim_get_current_tabpage(), dap.session()
+  dap.restart()
+  vim.wait(20000, function() return (dap.session() ~= first and stopped()) or vim.uv.fs_stat(ran) ~= nil end, 20)
+  ok("a restart from another tab runs nothing of that tab's directory", vim.uv.fs_stat(ran) == nil)
+  ok("and debugs the solution", dap.session() ~= first and stopped() and api.nvim_get_current_win() == q.winid)
+  --- Ends the session, which never starts when its adapter is not debugpy's.
+  local function finish()
+    if stopped() then
+      dap.continue()
+    elseif dap.session() then
+      dap.session():close()
+    end
+    wait_for("the program's end", ended)
+  end
+  finish()
+  vim.fn.delete(ran)
+  api.nvim_set_current_tabpage(hostile_tab)
+  dap.run_last()
+  vim.wait(20000, function() return stopped() or vim.uv.fs_stat(ran) ~= nil end, 20)
+  ok("nor does running the last case again", vim.uv.fs_stat(ran) == nil and stopped())
+  finish()
+  api.nvim_set_current_tabpage(hostile_tab)
+  vim.cmd "tabclose"
+  api.nvim_set_current_win(q.winid)
+
+  -- a recursion as deep as a run's
+  dap.clear_breakpoints()
+  solve "@cache\ndef f(n):\n    return 0 if n == 0 else 1 + f(n - 1)\nreturn [f(20000)]"
+  start()
+  wait_for("the program's end", function() return stopped() or (ended() and has(output(), "LeetCode case 2")) end)
+  ok("a memoised recursion 20000 deep under the debugger", has(output(), "LeetCode case 2: output [20000]"), output())
+  finish()
+  settle(200)
+  require("dap-view").close(true)
+
+  -- the case of an older result
+  solve "return [target, 0]"
+  panel.of(tab):show(false)
+  press "<Leader>Lx"
+  wait_for("the local run", function() return panel.of(tab).local_run == nil end)
+  press "<Leader>Ln"
+  ok("(the second case's result is on screen)", panel.of(tab):case_on_screen() == 2)
+  local bufs = panel.of(tab).case_bufs
+  local lines_of = vim.tbl_map(function(buf) return api.nvim_buf_get_lines(buf, 0, -1, false) end, { bufs[1], bufs[2] })
+  api.nvim_buf_set_lines(bufs[1], 0, -1, false, lines_of[2])
+  api.nvim_buf_set_lines(bufs[2], 0, -1, false, lines_of[1])
+  start()
+  wait_for("the program's end", function() return ended() and has(output(), "LeetCode case") end)
+  ok(
+    "the case whose result is on screen is debugged, wherever it is now",
+    has(output(), "LeetCode case 1: output [6,0]"),
+    output()
+  )
+  settle(200)
+  require("dap-view").close(true)
+  wait_for("the panel", function() return panel.window(tab) ~= nil end)
+  api.nvim_buf_set_lines(bufs[1], 0, -1, false, { "[1]", "1" })
+  mark = #notes
+  start()
+  settle()
+  ok(
+    "and none when it is gone",
+    ended() and has(told_since(mark), "not among the testcases any more"),
+    told_since(mark)
+  )
+  api.nvim_buf_set_lines(bufs[1], 0, -1, false, lines_of[1])
+  api.nvim_buf_set_lines(bufs[2], 0, -1, false, lines_of[2])
+  settle()
+
+  -- LeetCode's text in the debugger's window
+  solve "print('from the case \\u202e', '\\x1b[31m')\nreturn [0, 1]"
+  local on_screen = api.nvim_buf_get_lines(panel.of(tab).case_bufs[2], 0, -1, false)
+  local expected = require "user.leetcode.localrun.expected"
+  expected.remember("two-sum", on_screen, "[0,\226\128\174\27[31m1]", "run")
+  start()
+  wait_for("the program's end", function() return ended() and has(output(), "LeetCode case 2") end)
+  settle(200)
+  local repl = vim.iter(api.nvim_list_bufs()):find(function(buf) return vim.bo[buf].filetype == "dap-repl" end)
+  local written = table.concat(api.nvim_buf_get_lines(repl, 0, -1, false), "\n")
+  ok(
+    "invisible characters are spelled out in the REPL",
+    has(written, "expected [0,<U+202E>") and has(written, "from the case <U+202E>"),
+    written
+  )
+  ok("none is there as it is", not has(written, "\226\128\174"), written)
+  ok("a control character is only text of the buffer", has(written, "\27[31m"), vim.inspect(written))
+  expected.reset()
+  require("dap-view").close(true)
+  api.nvim_win_set_cursor(q.winid, { line(1), 0 })
+  dap.set_breakpoint()
+  start()
+  wait_for("the breakpoint", stopped)
+  settle(200)
+
   --------------------------------------------------------------------------------------- closing the problem
   --- `close` closes the problem while it is stopped at a breakpoint: what is left of it.
   local function gone(name, close)
@@ -297,6 +406,16 @@ local run, err = xpcall(function()
   debugging()
   vim.cmd "Leet desc"
   settle()
+  -- (a save that writes nothing leaves the solution modified, as Cancel does: a headless Neovim answers Yes)
+  api.nvim_buf_set_lines(q.bufnr, -1, -1, false, { "# edited" })
+  local writes_nothing = api.nvim_create_autocmd("BufWriteCmd", { buffer = q.bufnr, callback = function() end })
+  press "<Leader>x"
+  settle(300)
+  ok(
+    "<Leader>x whose question is cancelled leaves the session as it is",
+    api.nvim_tabpage_is_valid(tab) and stopped() and debug_window() ~= nil
+  )
+  api.nvim_del_autocmd(writes_nothing)
   gone("<Leader>x, with the description hidden", function() press "<Leader>x" end)
   debugging()
   gone(":tabclose", function() vim.cmd "tabclose" end)
@@ -327,6 +446,9 @@ local run, err = xpcall(function()
   debugging()
   local requests = vim.fs.dirname(dap.session().config.args[1])
   ok("the requests are in a directory only you can enter", vim.uv.fs_stat(requests).mode % 512 == tonumber("700", 8))
+  -- (then only the debugger's window stands beside the solution's: E855 if it had to go as that one closes)
+  vim.cmd "Leet desc"
+  settle()
   vim.v.errmsg = ""
   vim.cmd "messages clear"
   vim.cmd "Leet exit"

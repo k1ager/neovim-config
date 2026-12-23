@@ -6,22 +6,26 @@ REQUEST is the JSON that request.lua builds. In mode "run" one JSON object per l
 run goes: "start", then a "case" per case, then "end"; or one "refused" when nothing can be run. In mode "debug"
 (one case, under a debugger) nothing is captured or limited, and the case's result is printed.
 
-Everything in the request but the solution's code is data: a name is checked against a pattern and looked up, a
-type is read by the one grammar below, a value is parsed as JSON. The solution runs with the user's own rights: the
-limits keep a runaway solution from taking the machine, and are no sandbox.
+Everything in the request but the solution's code is data: a name is checked against a pattern and looked up among
+what the solution's own code defines, a type is read by the one grammar below, a value is parsed as JSON. The solution
+runs with the user's own rights: the limits keep a runaway solution from taking the machine, and are no sandbox.
 """
 
-import builtins
 import contextlib
 import io
 import json
+import os
 import re
 import signal
 import sys
+import threading
 import time
 import traceback
+import types
 
 VERSION = 1
+# The module the solution's code is: what that code defines has this as its `__module__`.
+SOLUTION = "solution"
 IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
 SCALARS = frozenset(("integer", "long", "double", "boolean", "string", "character"))
 NODES = frozenset(("ListNode", "TreeNode"))
@@ -30,8 +34,11 @@ MAX_PARAMS = 20
 MAX_METHODS = 100
 # A returned list or tree with more nodes than this has a cycle, or is no answer to show.
 MAX_NODES = 10**6
-# LeetCode's own limit is not known: deep enough for a recursion over 10^5 nodes.
+# LeetCode's own limit is not known. A recursion that passes through C code, as one of an `@cache` function does, also
+# takes a kilobyte or two of the process's stack per call: request.lua gives it a stack that holds as many.
 RECURSION_LIMIT = 10**5
+# The stack of a thread, whose default would be as large as the process's.
+THREAD_STACK_BYTES = 8 * 1024 * 1024
 TOLERANCE = 1e-5
 # Of a deep recursion's frames, how many are kept at each end.
 KEPT_FRAMES = 3
@@ -84,8 +91,8 @@ def type_text(kind):
     return type_text(kind[1]) + "[]" if kind[0] == "list" else kind[0]
 
 
-def has_double(kind):
-    return kind is not None and (kind[0] == "double" or (kind[0] == "list" and has_double(kind[1])))
+class Double(float):
+    """A value of LeetCode's type double: the only one that may equal a number of another type, or a near one."""
 
 
 def identifier(name, what):
@@ -243,6 +250,8 @@ def plain(kind, value):
         while items and items[-1] is None:
             items.pop()
         return items
+    if name == "double" and isinstance(value, (int, float)) and not isinstance(value, bool):
+        return Double(value)
     return value
 
 
@@ -255,7 +264,11 @@ def text_of(kind, value):
         return f"{value:.5f}"
     if name == "list":
         return "[" + ",".join(text_of(kind[1], item) for item in value) + "]"
-    return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+    try:
+        return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+    except ValueError as error:
+        # (an integer of more digits than Python writes)
+        raise WrongOutput(f"what the solution returned cannot be written: {error}") from None
 
 
 def shown(kind, returned):
@@ -271,16 +284,14 @@ def shown(kind, returned):
 
 
 def same(ours, theirs, tolerant):
-    if isinstance(ours, bool) or isinstance(theirs, bool):
-        return ours is theirs
-    if isinstance(ours, (int, float)) and isinstance(theirs, (int, float)):
+    if isinstance(ours, Double) and type(theirs) in (int, float):
         return ours == theirs or (tolerant and abs(ours - theirs) <= TOLERANCE)
     if isinstance(ours, list) and isinstance(theirs, list):
         return len(ours) == len(theirs) and all(same(a, b, tolerant) for a, b in zip(ours, theirs))
     return type(ours) is type(theirs) and ours == theirs
 
 
-def compare(data, expected, tolerant, any_order):
+def compare(data, expected, any_order):
     """How the output `data` stands to LeetCode's `expected` text: a word, or None without one."""
     if expected is None:
         return None
@@ -290,7 +301,7 @@ def compare(data, expected, tolerant, any_order):
         return "unknown"
     if same(data, theirs, False):
         return "same"
-    if tolerant and same(data, theirs, True):
+    if same(data, theirs, True):
         return "same_within"
     if any_order and isinstance(data, list) and isinstance(theirs, list):
 
@@ -306,8 +317,7 @@ def compare(data, expected, tolerant, any_order):
 
 
 def prepare_function(spec, namespace, lines):
-    """Reads a function's case; what it returns runs the case and gives the output's data, its text, and whether it
-    has doubles, which are compared with a tolerance."""
+    """Reads a function's case; what it returns runs the case and gives the output's data and its text."""
     if len(lines) != len(spec.params):
         raise BadInput(f"the case has {len(lines)} lines, and the function takes {len(spec.params)}")
     arguments = []
@@ -318,7 +328,7 @@ def prepare_function(spec, namespace, lines):
     def call():
         returned = getattr(namespace["Solution"](), spec.name)(*arguments)
         if spec.output_param is None:
-            return shown(spec.returns, returned) + (has_double(spec.returns),)
+            return shown(spec.returns, returned)
         kind = spec.params[spec.output_param][1]
         value = arguments[spec.output_param]
         if spec.output_cut:
@@ -327,7 +337,7 @@ def prepare_function(spec, namespace, lines):
                     f"the solution returned a {type(returned).__name__}, where the problem's type is integer"
                 )
             value = value[:returned]
-        return shown(kind, value) + (has_double(kind),)
+        return shown(kind, value)
 
     return call
 
@@ -367,8 +377,7 @@ def prepare_class(spec, namespace, lines):
             item, text = shown(returns, getattr(instance, name)(*arguments))
             data.append(item)
             texts.append("null" if returns is None else text)
-        with_doubles = any(has_double(returns) for _, returns in spec.methods.values())
-        return data, "[" + ",".join(texts) + "]", with_doubles
+        return data, "[" + ",".join(texts) + "]"
 
     return call
 
@@ -463,19 +472,24 @@ def run_case(case, prepare, request, limits, capture):
         if capture:
             signal.setitimer(signal.ITIMER_REAL, limits["case_seconds"])
         try:
-            return call()
+            returned = call()
         finally:
             signal.setitimer(signal.ITIMER_REAL, 0)
-            record["ms"] = round((time.perf_counter() - started) * 1000, 2)
+            seconds = time.perf_counter() - started
+            record["ms"] = round(seconds * 1000, 2)
+        # (a bare `except` of the solution's can have taken the alarm)
+        if capture and seconds > limits["case_seconds"]:
+            raise TimeLimit()
+        return returned
 
     try:
         lines = case.get("lines")
         if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
             raise BadInput("the case is no list of lines")
-        data, text, with_doubles = timed(prepare(lines))
+        data, text = timed(prepare(lines))
         # (a class's output is in the order of the calls)
         any_order = request.get("any_order") is True and request["problem"]["kind"] == "function"
-        record["compare"] = compare(data, case.get("expected"), with_doubles, any_order)
+        record["compare"] = compare(data, case.get("expected"), any_order)
         record["output"] = cut(text, limits["output_bytes"])
         record["output_bytes"] = len(text.encode("utf-8", "replace"))
     except BadInput as bad:
@@ -503,7 +517,10 @@ def load(request):
     solution, first_line, code = (request.get(name) for name in ("solution", "first_line", "code"))
     if not isinstance(solution, str) or type(first_line) is not int or first_line < 1 or not isinstance(code, str):
         raise Refused("the request names no solution")
-    namespace = {"__name__": "solution", "__builtins__": builtins}
+    module = types.ModuleType(SOLUTION)
+    # (dataclasses and typing look a class's module up there)
+    sys.modules[SOLUTION] = module
+    namespace = vars(module)
     with open(request["prelude"], encoding="utf-8") as prelude:
         exec(compile(prelude.read(), request["prelude"], "exec"), namespace)  # noqa: S102
     try:
@@ -518,20 +535,37 @@ def load(request):
     return namespace
 
 
+def defines(namespace, name, methods):
+    """Whether the solution's own code defines the class `name` and every one of `methods`, in it or in a base class.
+    The names are LeetCode's to choose, and so are the arguments: a class or method of a library's could do anything
+    with them."""
+
+    defined = namespace.get(name)
+
+    def is_own(thing):
+        return getattr(thing, "__module__", None) == SOLUTION
+
+    def is_own_method(method):
+        found = next((vars(base)[method] for base in defined.__mro__ if method in vars(base)), None)
+        function = getattr(found, "__func__", found)  # of a static or a class method
+        return is_own(function) and callable(function)
+
+    return isinstance(defined, type) and is_own(defined) and all(is_own_method(method) for method in methods)
+
+
 def read_problem(request, namespace):
     """What reads a case (see prepare_function), for the problem the request describes."""
     problem = request.get("problem")
     kind = problem.get("kind") if isinstance(problem, dict) else None
     if kind == "function":
         spec = Function(problem)
-        if not callable(getattr(namespace.get("Solution"), spec.name, None)):
-            raise Refused(f"the solution has no class Solution with a method {spec.name}")
+        if not defines(namespace, "Solution", [spec.name]):
+            raise Refused(f"the solution defines no class Solution with a method {spec.name}")
         return lambda lines: prepare_function(spec, namespace, lines)
     if kind == "class":
         spec = Class(problem)
-        defined = namespace.get(spec.name)
-        if not isinstance(defined, type) or not all(callable(getattr(defined, name, None)) for name in spec.methods):
-            raise Refused(f"the solution has no class {spec.name} with the problem's methods")
+        if not defines(namespace, spec.name, spec.methods):
+            raise Refused(f"the solution defines no class {spec.name} with the problem's methods")
         return lambda lines: prepare_class(spec, namespace, lines)
     raise Refused("the request describes neither a function nor a class")
 
@@ -566,15 +600,34 @@ def read_limits(limits):
     return limits
 
 
+def kill_group():
+    """Kills this process and what the solution started, when they are a process group of their own, as Neovim makes
+    them."""
+    if os.getpgrp() == os.getpid():
+        os.killpg(0, signal.SIGKILL)
+
+
+def end_when_alone(parent, seconds):
+    """Ends the run once the process `parent` is gone, or after `seconds`."""
+    deadline = time.monotonic() + seconds
+    while os.getppid() == parent and time.monotonic() < deadline:
+        time.sleep(0.5)
+    kill_group()
+    os._exit(1)
+
+
 def limit_process(limits):
-    """Limits the memory and the processor time of this process, and makes a case's timer end the case."""
+    """Limits the memory and the time of this process, and makes a case's timer end the case."""
     import resource
 
     resource.setrlimit(resource.RLIMIT_AS, (int(limits["memory_bytes"]),) * 2)
-    # (Neovim ends a run at run_seconds: this is for when it has died)
+    signal.signal(signal.SIGALRM, on_alarm)
+    # Neovim ends a run at run_seconds: the rest is for when it has died. The thread does not get to run while C code
+    # keeps the interpreter's lock, which takes processor time.
     seconds = int(limits["run_seconds"]) + 5
     resource.setrlimit(resource.RLIMIT_CPU, (seconds, seconds + 5))
-    signal.signal(signal.SIGALRM, on_alarm)
+    threading.stack_size(THREAD_STACK_BYTES)
+    threading.Thread(target=end_when_alone, args=(os.getppid(), seconds), daemon=True).start()
 
 
 def run(request, results):
@@ -628,6 +681,8 @@ def main(arguments):
     # (a solution's text can hold half of a surrogate pair, which is no UTF-8)
     with open(arguments[2], "w", encoding="utf-8", errors="replace") as results:
         run(request, results)
+    # (a process the solution left running keeps the pipes to Neovim open, and the run with them)
+    kill_group()
 
 
 main(sys.argv)

@@ -1,14 +1,14 @@
 -- Where the expected output of a testcase comes from for a local run, which has no judge: what LeetCode answered
 -- for that input earlier in this Neovim session (in memory only: nothing is asked), else the description's
--- examples. Both are untrusted text, compared and shown as text; the description is cut in time linear in its
--- length. Pure Lua: it loads in a Neovim without the configuration.
+-- examples. Both are untrusted text, compared and shown as text; both are read in time linear in their length. Pure
+-- Lua: it loads in a Neovim without the configuration.
 local M = {}
 
 --- How many outputs are remembered for one problem, and the largest that is.
 M.MAX_REMEMBERED = 200
 M.MAX_BYTES = 64 * 1024
--- A description longer than this is not searched for examples.
-local MAX_HTML_BYTES = 1024 * 1024
+-- A description longer than this is not read, nor are more examples of one: far more than LeetCode's have.
+local MAX_HTML_BYTES, MAX_EXAMPLES = 128 * 1024, 20
 
 local SOURCES = { run = "LeetCode's run", submission = "LeetCode's submission" }
 
@@ -39,7 +39,8 @@ function M.canonical(text)
   return table.concat(out)
 end
 
-local function key_of(lines) return table.concat(vim.tbl_map(M.canonical, lines), "\n") end
+-- What an input, as its `canonical` lines, is remembered by: a hash, as an input can have a hundred thousand numbers.
+local function key_of(canonical) return vim.fn.sha256(table.concat(canonical, "\n")) end
 
 --- Remembers that LeetCode expects `expected` for the input `lines` of the problem `slug`; `source` is "run"
 --- or "submission".
@@ -52,7 +53,7 @@ function M.remember(slug, lines, expected, source)
   if #expected > M.MAX_BYTES then return end
   local store = remembered[slug] or { keys = {}, outputs = {} }
   remembered[slug] = store
-  local key = key_of(lines)
+  local key = key_of(vim.tbl_map(M.canonical, lines))
   if not store.outputs[key] then
     store.keys[#store.keys + 1] = key
     if #store.keys > M.MAX_REMEMBERED then store.outputs[table.remove(store.keys, 1)] = nil end
@@ -119,7 +120,7 @@ end
 ---@field lines string[]? an input written as lines, each canonical
 
 --- The examples of the description `html`: each "Input" up to its "Output", whose value is the rest of that
---- line or the next line. What cannot be read gives no example.
+--- line or the next line; the first MAX_EXAMPLES. What cannot be read gives no example.
 ---@param html any
 ---@return user.leetcode.localrun.Example[]
 function M.examples(html)
@@ -132,6 +133,8 @@ function M.examples(html)
     local after_output = line:match "^Output:?%s*(.*)$"
     if wants_output and line ~= "" then
       found[#found].output, wants_output = M.canonical(line), false
+    elseif #found == MAX_EXAMPLES and not wants_output then
+      break
     elseif after_input then
       input = after_input ~= "" and { after_input } or {}
     elseif after_output and input then
@@ -139,7 +142,7 @@ function M.examples(html)
       if #input == 1 and input[1]:match "^[%a_][%w_]*%s*=" then
         example.named = {}
         for _, part in ipairs(top_level(input[1])) do
-          local name, value = part:match "^%s*([%a_][%w_]*)%s*=%s*(.-)%s*$"
+          local name, value = part:match "^%s*([%a_][%w_]*)%s*=(.*)$"
           example.named[#example.named + 1] = { name = name or "", value = M.canonical(value or "") }
         end
       else
@@ -154,16 +157,17 @@ function M.examples(html)
   return vim.tbl_filter(function(example) return example.output ~= "" end, found)
 end
 
--- Whether `example` is the case `lines` of a problem whose parameters are called `names` (nil for a class).
-local function is_case(example, names, lines)
+-- Whether `example` is the case with the `canonical` lines, of a problem whose parameters are called `names` (nil for
+-- a class).
+local function is_case(example, names, canonical)
   if example.named then
-    if not names or #example.named ~= #names or #lines ~= #names then return false end
+    if not names or #example.named ~= #names or #canonical ~= #names then return false end
     for i, pair in ipairs(example.named) do
-      if pair.name ~= names[i] or pair.value ~= M.canonical(lines[i]) then return false end
+      if pair.name ~= names[i] or pair.value ~= canonical[i] then return false end
     end
     return true
   end
-  return vim.deep_equal(example.lines, vim.tbl_map(M.canonical, lines))
+  return vim.deep_equal(example.lines, canonical)
 end
 
 --- The output LeetCode expects for the case `lines` of the problem `slug`, and where it is from: what
@@ -176,10 +180,11 @@ end
 ---@return string? expected
 ---@return string? source
 function M.find(slug, examples, names, lines)
-  local known = remembered[slug] and remembered[slug].outputs[key_of(lines)]
+  local canonical = vim.tbl_map(M.canonical, lines)
+  local known = remembered[slug] and remembered[slug].outputs[key_of(canonical)]
   if known then return known.text, known.source end
   for _, example in ipairs(examples) do
-    if is_case(example, names, lines) then
+    if is_case(example, names, canonical) then
       return example.output, ("the description's Example %d"):format(example.number)
     end
   end

@@ -11,6 +11,10 @@ M.VERSION = 1
 --- bytes of memory.
 M.LIMITS = { case_seconds = 5, printed_bytes = 64 * 1024, output_bytes = 64 * 1024, memory_bytes = 1024 * 1024 * 1024 }
 
+-- The stack Python starts with, in KiB: room for as deep a recursion as driver.py allows. Only what a recursion uses
+-- of it counts to memory_bytes.
+local STACK_KIB = 256 * 1024
+
 --- The seconds a run of `count` cases may take as a whole: what ends a solution that a case's own limit does not.
 ---@param count integer
 ---@return number
@@ -164,6 +168,15 @@ function M.write(path, request)
   if written ~= #text then error(("could not write %s: %s"):format(path, err or "only part of it was written"), 0) end
 end
 
+--- `command`, started with a stack for deep recursions, or as large a one as this system allows. Python reads the
+--- size as it starts, so the driver cannot set it for itself.
+---@param command string[]
+---@return string[]
+function M.with_stack(command)
+  local script = ('ulimit -S -s %d 2>/dev/null || ulimit -S -s "$(ulimit -H -s)"; exec "$@"'):format(STACK_KIB)
+  return vim.list_extend({ "/bin/sh", "-c", script, "sh" }, command)
+end
+
 --- The command that runs the driver `driver` with `python` on the request at `request_path`, writing its
 --- results to `results_path` (none when the case is debugged). -P: the driver's directory is no place modules
 --- are found in; -B: no bytecode files are written.
@@ -173,7 +186,7 @@ end
 ---@param results_path string?
 ---@return string[]
 function M.command(python, driver, request_path, results_path)
-  return { python, "-P", "-B", driver, request_path, results_path }
+  return M.with_stack { python, "-P", "-B", driver, request_path, results_path }
 end
 
 return M
