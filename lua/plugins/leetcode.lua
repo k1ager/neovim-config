@@ -21,6 +21,9 @@
 -- module here. (last_session takes its record before any of them leaves, in a hook before the plugin closes the
 -- problems: its place among them does not matter.)
 local PARTS = {
+  -- (first, so that it leaves last: after exit.lua has gone to the tab to stay in)
+  "user.leetcode.directory",
+  "user.leetcode.sessions",
   "user.leetcode",
   "user.leetcode.python",
   "user.leetcode.keys",
@@ -42,11 +45,13 @@ local function each(event, names)
   end, names)
 end
 
--- A problem has opened, or a language of it: it gets its testcase panel (first: the keys are then set in the
--- panel's buffers too) and its keys. Neither failing costs the other; the plugin logs what is raised.
+-- A problem has opened, or a language of it: its tab gets its directory, and it gets its testcase panel (before the
+-- keys: they are then set in the panel's buffers too) and its keys. None failing costs the others; the plugin logs
+-- what is raised.
 local function on_problem_open(q)
   local failures = {}
   for _, step in ipairs {
+    function() require("user.leetcode.directory").on_problem_open() end,
     function() require("user.leetcode.panel").on_problem_open(q) end,
     function() require("user.leetcode.keys").on_problem_open() end,
   } do
@@ -119,8 +124,9 @@ return {
   {
     "AstroNvim/astrocore",
     opts = function(_, opts)
-      -- No session is saved while LeetCode's storage directory is the working directory (from :Leet to :Leet
-      -- exit): it would reopen solution files without their problems, in that directory.
+      require("user.leetcode.sessions").guard(opts.autocmds.resession_auto_save)
+      -- (for a start of leetcode.nvim that fails before its enter hooks: the guard is not on then, and the solutions
+      -- directory stays the global one)
       table.insert(opts.sessions.ignore.dirs, require("user.leetcode.buffers").home())
       -- The Problems view goes with its tab's problem or menu (lua/user/leetcode/tree/view.lua says how). Made here,
       -- at startup, not as LeetCode starts: neo-tree makes its own WinClosed handler when it loads, and this one

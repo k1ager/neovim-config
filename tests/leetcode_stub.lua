@@ -72,6 +72,32 @@ end
 ---@return string
 function M.messages() return vim.api.nvim_exec2("messages", { output = true }).output end
 
+--------------------------------------------------------------------------------------------------- directories
+
+--- What is wrong with the working directories while LeetCode runs, or "": every window of its tabs is in its storage
+--- directory, every other tab has no directory of its own, and the global one is `global`.
+---@param global string
+---@return string
+function M.wrong_directories(global)
+  local plugin = require "user.leetcode.plugin"
+  local home = uv.fs_realpath(require("user.leetcode.buffers").home())
+  local wrong = {}
+  if vim.fn.getcwd(-1, -1) ~= global then wrong[1] = "the global one is " .. vim.fn.getcwd(-1, -1) end
+  for number, tab in ipairs(vim.api.nvim_list_tabpages()) do
+    local kind = plugin.tab_kind(tab)
+    if not kind and vim.fn.haslocaldir(-1, number) == 1 then
+      wrong[#wrong + 1] = ("tab %d has its own: %s"):format(number, vim.fn.getcwd(-1, number))
+    end
+    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
+      local dir = vim.fn.getcwd(win, number)
+      if dir ~= (kind and home or global) then
+        wrong[#wrong + 1] = ("window %d of tab %d (%s) is in %s"):format(win, number, kind or "not LeetCode's", dir)
+      end
+    end
+  end
+  return table.concat(wrong, "\n")
+end
+
 ------------------------------------------------------------------------------------------------------ fixtures
 
 local OK_BODY = [[{"data":{"userStatus":{"id":1,"name":"stand-in","username":"stand-in","is_signed_in":true,]]

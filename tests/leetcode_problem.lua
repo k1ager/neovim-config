@@ -60,12 +60,8 @@ local run, err = xpcall(function()
   )
   ok("before :Leet no buffer is a LeetCode buffer, and asking loads nothing", buffers.kind(0) == nil)
   ok("and plugin.loaded() says so", not plugin.loaded())
-  local sessions = require("astrocore").config.sessions
-  ok(
-    "AstroNvim's sessions ignore the solutions directory",
-    vim.tbl_contains(sessions.ignore.dirs, home),
-    vim.inspect(sessions.ignore.dirs)
-  )
+  local ignored = require("astrocore").config.sessions.ignore.dirs
+  ok("AstroNvim's sessions ignore the solutions directory", vim.tbl_contains(ignored, home), vim.inspect(ignored))
 
   ---------------------------------------------------------------------------------------------- signed in
   local cookie_file = vim.fn.stdpath "cache" .. "/leetcode/cookie"
@@ -318,14 +314,6 @@ local run, err = xpcall(function()
       vim.inspect { group, resolved(group) }
     )
   end
-
-  ------------------------------------------------------------------------------------------- sessions
-  local astro_buffer = require "astrocore.buffer"
-  ok("LeetCode's directory is the working directory", vim.fn.getcwd() == home, vim.fn.getcwd())
-  ok("with a problem open, there is no session to save", not astro_buffer.is_valid_session())
-  vim.cmd.cd(vim.fn.stdpath "state")
-  ok("the same buffers in another directory make a session", astro_buffer.is_valid_session())
-  vim.cmd.cd(home)
 
   ----------------------------------------------------------------------------------- reopening accepted
   local mine = "        return [0, 1]  # mine"

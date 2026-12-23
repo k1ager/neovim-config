@@ -248,6 +248,7 @@ local run, err = xpcall(function()
     end
   end
   local origin = api.nvim_get_current_tabpage()
+  vim.cmd.cd(base)
   local other_path = base .. "/other.txt"
   vim.fn.writefile({ "other" }, other_path)
   vim.cmd.edit(other_path)
@@ -644,6 +645,8 @@ local run, err = xpcall(function()
     #lc.requests == requests + 1 and stub.slug_asked(lc.requests[#lc.requests]) == REVERSE.title_slug,
     #lc.requests - requests
   )
+  local wrong = stub.wrong_directories(base)
+  ok("its tab works in LeetCode's directory, and no other tab does", wrong == "", wrong)
   local reverse_view = wait_view()
   ok("the view is shown in its tab, the focus left in the solution", api.nvim_get_current_win() == reverse.winid)
   ok("with the marker on it", has(find_line(reverse_view, "Reverse Integer"), require("astroui").get_icon "Selected"))
@@ -739,9 +742,14 @@ local run, err = xpcall(function()
 
   ------------------------------------------------------------------------------ outside LeetCode, while it runs
   api.nvim_set_current_tabpage(origin)
-  -- (Files asks to change the directory when the file it reveals is outside it, and leetcode.nvim's start made the
-  -- solutions' directory the global working directory: lua/leetcode-plugins/non_standalone/leetcode.lua, start)
-  vim.cmd.cd(base)
+  -- (neo-tree asks to change the directory when the file it reveals is outside it)
+  local inputs = require "neo-tree.ui.inputs"
+  local confirm, asked_to = inputs.confirm, {}
+  ---@diagnostic disable-next-line: duplicate-set-field
+  inputs.confirm = function(message, ...)
+    asked_to[#asked_to + 1] = message
+    return confirm(message, ...)
+  end
   press "\\"
   wait_for("Files", function()
     local win = tree_win()
@@ -754,6 +762,11 @@ local run, err = xpcall(function()
     has(vim.wo[tree_win()].winbar, "neo-tree.ui.selector"),
     vim.wo[tree_win()].winbar
   )
+  ok(
+    "in the directory Neovim was in before :Leet, without a question",
+    #asked_to == 0 and require("neo-tree.sources.manager").get_state("filesystem").path == base,
+    vim.inspect(asked_to)
+  )
   settle()
   press "\\"
   ok("and closes it again", tree_win() == nil)
@@ -761,7 +774,6 @@ local run, err = xpcall(function()
   vim.fn.writefile({ "second" }, second)
   vim.cmd.tabnew(second)
   local outside_tab = api.nvim_get_current_tabpage()
-  vim.cmd.cd(base)
   press "\\"
   wait_for(
     "Files",

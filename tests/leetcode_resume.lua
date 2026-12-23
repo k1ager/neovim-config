@@ -106,7 +106,7 @@ local run, err = xpcall(function()
     { ("csrftoken=%s; LEETCODE_SESSION=%s"):format(stub.secret "csrf-resume", stub.secret "sess-resume") },
     cookie_file
   )
-  local tabs_before = #api.nvim_list_tabpages()
+  local tabs_before, started_in = #api.nvim_list_tabpages(), vim.fn.getcwd(-1, -1)
   vim.cmd "Leet"
   ok("leetcode.nvim runs non-standalone: :Leet opened a tab page", #api.nvim_list_tabpages() == tabs_before + 1)
   local function menu() return _G._Lc_state.menu end
@@ -962,6 +962,8 @@ local run, err = xpcall(function()
     "and ends in the current one's tab",
     api.nvim_get_current_tabpage() == tab_of(LONGEST.title_slug) and plugin.tab_kind(0) == "problem"
   )
+  local wrong = stub.wrong_directories(started_in)
+  ok("each reopened problem's tab works in LeetCode's directory, and no other does", wrong == "", wrong)
   ok(
     "told before and after, without a question",
     said[1]

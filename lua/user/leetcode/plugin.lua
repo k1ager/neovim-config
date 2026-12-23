@@ -952,12 +952,14 @@ function M.replace_code(tabpage, code)
 end
 
 local start_tab -- the tab page the last :Leet was run from
+local start_directory -- Neovim's global directory then
 local standalone_off = false
 
 --- Makes every :Leet start leetcode.nvim in a tab of its own, whatever else is open. Without this the plugin
 --- replaces the window's buffer when no other buffer is listed (the dashboard, an empty Neovim), `:Leet exit` then
 --- runs `qa!`, and a single modified buffer is deleted with its edits (lua/leetcode.lua, should_skip). Notes the
---- tab :Leet was run from (`start_tab`). Once per Neovim, from lua/plugins/leetcode.lua: later calls do nothing.
+--- tab :Leet was run from (`start_tab`) and the global directory. Once per Neovim, from lua/plugins/leetcode.lua:
+--- later calls do nothing.
 function M.never_standalone()
   if standalone_off then return end
   local leetcode = require "leetcode"
@@ -972,6 +974,7 @@ function M.never_standalone()
     if on_vimenter then return true end
     -- (before the plugin's `tabe`: this is still the tab :Leet was run from)
     start_tab = vim.api.nvim_get_current_tabpage()
+    start_directory = vim.fn.getcwd(-1, -1)
     return false, false
   end
   standalone_off = true
@@ -980,6 +983,30 @@ end
 --- The tab page the last :Leet was run from, which may have been closed since; nil before the first :Leet.
 ---@return integer?
 function M.start_tab() return start_tab end
+
+-- leetcode.nvim makes its storage directory the global one before its `enter` hooks, and after its `leave` hooks the
+-- directory of the window :Leet was run from (lua/leetcode-plugins/non_standalone/leetcode.lua, start and stop).
+
+--- For the `enter` hook: makes the global directory what it was before :Leet. As :cd does, it drops the current
+--- tab's and window's own.
+function M.restore_global_directory() vim.api.nvim_set_current_dir(start_directory) end
+
+-- The directory that the window `win` of the current tab (0: the current one), or the tab itself (-1), has of its own.
+local function own_directory(win) return vim.fn.haslocaldir(win, 0) == 1 and vim.fn.getcwd(win, 0) or nil end
+
+--- For the `leave` hook, with the tab current that LeetCode leaves you in: keeps the global directory, and that
+--- tab's and window's own, through the end of leetcode.nvim's exit.
+function M.keep_directories()
+  local tab, win = vim.api.nvim_get_current_tabpage(), vim.api.nvim_get_current_win()
+  local global, tab_own, win_own = vim.fn.getcwd(-1, -1), own_directory(-1), own_directory(0)
+  vim.schedule(function()
+    -- (`win` may have closed since, as the menu's does; :cd and :tcd drop the own directory of the one now current)
+    if vim.api.nvim_get_current_win() ~= win then win_own = own_directory(0) end
+    if vim.fn.getcwd(-1, -1) ~= global then vim.api.nvim_set_current_dir(global) end
+    if tab_own and vim.api.nvim_get_current_tabpage() == tab then vim.cmd.tcd(vim.fn.fnameescape(tab_own)) end
+    if win_own then vim.cmd.lcd(vim.fn.fnameescape(win_own)) end
+  end)
+end
 
 ------------------------------------------------------------------------------------------------ request guards
 -- leetcode.nvim's requests go through leetcode.api.utils: curl(method, params) and handle_res(out), both called
