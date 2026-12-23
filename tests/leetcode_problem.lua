@@ -182,8 +182,11 @@ local run, err = xpcall(function()
   end
   local MENU_KEYS = { "p", "P", "q", "m" }
   local PANEL_KEYS = { "c", "t", "n", "N", "a", "k", "g", "T", "u" }
-  local PROBLEM_KEYS =
-    sorted({ "r", "s", "d", "D", "e", "w", "h", "i", "l", "y", "H", "R", "o", "O" }, PANEL_KEYS, MENU_KEYS)
+  local PROBLEM_KEYS = sorted(
+    { "r", "s", "x", "X", "j", "d", "D", "e", "w", "h", "i", "l", "y", "H", "R", "o", "O" },
+    PANEL_KEYS,
+    MENU_KEYS
+  )
   ok(
     "a new problem's solution has the LeetCode keys from its first entry",
     leetcode_keys(solution) == PROBLEM_KEYS,

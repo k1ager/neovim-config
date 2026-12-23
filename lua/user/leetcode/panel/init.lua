@@ -10,9 +10,16 @@ M.FILETYPE = "leetcode_panel"
 
 local open = {} ---@type user.leetcode.panel.Console[] the panels of the open problems
 local augroup -- from on_enter to on_leave
+local observer ---@type (fun(slug: string, lines: string[], output: string, source: string))?
 
--- The panel of the problem in `tabpage`.
-local function panel_of(tabpage)
+--- Has `observe` called with every output LeetCode names as the one it expects for a case (nil: no more).
+---@param observe fun(slug: string, lines: string[], output: string, source: "run"|"submission")?
+function M.on_expected_output(observe) observer = observe end
+
+--- The panel of the problem in `tabpage`.
+---@param tabpage integer
+---@return user.leetcode.panel.Console?
+function M.of(tabpage)
   return vim.iter(open):find(function(console)
     local win = console.problem.winid
     return vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_tabpage(win) == tabpage
@@ -51,9 +58,14 @@ function M.on_problem_open(q)
   local Console = require "user.leetcode.panel.console"
   require("user.leetcode.plugin").install_console(q, function(problem)
     local console
-    console = Console.new(problem, function()
-      open = vim.tbl_filter(function(other) return other ~= console end, open)
-    end)
+    console = Console.new(problem, {
+      closing = function()
+        open = vim.tbl_filter(function(other) return other ~= console end, open)
+      end,
+      expected_output = function(...)
+        if observer then observer(...) end
+      end,
+    })
     open[#open + 1] = console
     vim.schedule(function()
       local solution = problem.winid
@@ -76,6 +88,9 @@ local ACTIONS = {
   toggle_source = function(console) console:toggle_source() end,
   reset = function(console) console:reset() end,
   use_failing_input = function(console) console:use_failing_input() end,
+  go_to_error = function(console) console:go_to_error() end,
+  run_here = function(console) require("user.leetcode.localrun").run(console) end,
+  debug_case = function(console) require("user.leetcode.localrun.debug").start(console) end,
 }
 
 --- Does `action` (a name of ACTIONS) in the panel of the current tab's problem.
@@ -83,7 +98,7 @@ local ACTIONS = {
 function M.act(action)
   local run = ACTIONS[action]
   if not run then error(("the testcase panel has no action named %q"):format(action), 2) end
-  local console = panel_of(vim.api.nvim_get_current_tabpage())
+  local console = M.of(vim.api.nvim_get_current_tabpage())
   if not console then return vim.notify("LeetCode: no problem is open in this tab.", vim.log.levels.WARN) end
   run(console)
 end
@@ -91,7 +106,7 @@ end
 --- Adds `lines`, an input LeetCode named, as the last testcase of the current tab's problem, and shows it.
 ---@param lines string[]
 function M.add_input(lines)
-  local console = panel_of(vim.api.nvim_get_current_tabpage())
+  local console = M.of(vim.api.nvim_get_current_tabpage())
   if not console then return vim.notify("LeetCode: no problem is open in this tab.", vim.log.levels.WARN) end
   console:add_input(lines)
 end
@@ -100,7 +115,7 @@ end
 ---@param tabpage integer
 ---@return string[]?
 function M.labels(tabpage)
-  local console = panel_of(tabpage)
+  local console = M.of(tabpage)
   return console and console.shape.labels or nil
 end
 
@@ -108,7 +123,7 @@ end
 ---@param tabpage integer
 ---@return integer?
 function M.window(tabpage)
-  local console = panel_of(tabpage)
+  local console = M.of(tabpage)
   return console and console:shown() and console.win or nil
 end
 

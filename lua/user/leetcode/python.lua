@@ -23,11 +23,15 @@ local function read(path)
   return text
 end
 
-local function prelude()
+--- The path of prelude.py.
+---@return string
+function M.prelude_path()
   local path = vim.api.nvim_get_runtime_file(PRELUDE, false)[1]
   if not path then error(("%s is not on 'runtimepath'"):format(PRELUDE), 0) end
-  return assert(read(path))
+  return path
 end
+
+local function prelude() return assert(read(M.prelude_path())) end
 
 -- The stub imports the module and is not prelude.py itself: basedpyright gives a name bound more than once in a stub
 -- all its bindings at once, but from a module the one bound last, as at LeetCode.

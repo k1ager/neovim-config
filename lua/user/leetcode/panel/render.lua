@@ -49,8 +49,8 @@ end
 ---@field group string
 ---@field over boolean? drawn over the other marks of its place
 
-local KIND_WORDS = { run = "Run", submission = "Submission" }
-local VERDICT_GROUPS = { accepted = "LeetPanelAccepted", waiting = "LeetPanelWaiting" }
+local KIND_WORDS = { run = "Run", submission = "Submission", ["local"] = "Local run" }
+local VERDICT_GROUPS = { accepted = "LeetPanelAccepted", waiting = "LeetPanelWaiting", ["local"] = "LeetPanelWaiting" }
 local INDENT = "  "
 
 --- A value's label, "name = ", padded so that the values of `labels` line up.
@@ -66,21 +66,37 @@ function M.label(labels, i)
 end
 
 --- The lines and highlights that show `model` with its case `index` selected (any, without cases). `labels` are
---- the names of an input's lines, when the problem has them; `hint` is a last line that names the keys.
+--- the names of an input's lines, when the problem has them; `hint` is a last line that names the keys. `places`
+--- are the lines that name a line of the solution, in order.
 ---@param model user.leetcode.panel.Model
 ---@param index integer
 ---@param labels string[]?
 ---@param hint string
 ---@return string[] lines
 ---@return user.leetcode.panel.Mark[] marks
+---@return { row: integer, line: integer }[] places rows from 1
 function M.result(model, index, labels, hint)
-  local lines, marks = {}, {}
+  local lines, marks, places = {}, {}, {}
   local function mark(col, end_col, group, over)
     marks[#marks + 1] = { row = #lines - 1, col = col, end_col = end_col, group = group, over = over }
   end
-  local function heading(words)
+  local function heading(words, group)
     lines[#lines + 1] = words
-    mark(0, -1, "LeetPanelHeading")
+    mark(0, -1, group or "LeetPanelHeading")
+  end
+  local function failure(error_lines, frames)
+    for _, line in ipairs(error_lines or {}) do
+      lines[#lines + 1] = INDENT .. line
+      mark(#INDENT, -1, "LeetPanelProblem")
+    end
+    for _, frame in ipairs(frames or {}) do
+      local place = frame.line and ("line %d  "):format(frame.line) or ""
+      lines[#lines + 1] = INDENT .. place .. frame.text
+      if frame.line then
+        mark(#INDENT, #INDENT + #place, "LeetPanelLabel")
+        places[#places + 1] = { row = #lines, line = frame.line }
+      end
+    end
   end
   -- The lines of one text, indented, as values; `diff_from` marks where each differs from the same line of it.
   local function values(texts, diff_from, diff_group)
@@ -94,6 +110,12 @@ function M.result(model, index, labels, hint)
     end
   end
   local function block(case, input_heading)
+    if case.status then
+      local group = case.pass and "LeetPanelAccepted" or (case.pass == false and "LeetPanelFailed" or nil)
+      heading(case.status, group)
+      vim.list_extend(lines, case.notes or {})
+      failure(case.error_lines, case.frames)
+    end
     if case.input then
       heading(input_heading)
       for i, line in ipairs(case.input) do
@@ -104,7 +126,8 @@ function M.result(model, index, labels, hint)
       end
     end
     if case.stdout then
-      heading "Stdout"
+      -- (a local run keeps what is printed to stderr too)
+      heading(model.kind == "local" and "Printed" or "Stdout")
       values(case.stdout)
     end
     -- (only on a case LeetCode failed: it accepts answers that differ from its own, as in another order)
@@ -114,7 +137,7 @@ function M.result(model, index, labels, hint)
       values(case.output, differs and case.expected or nil, "LeetPanelDiffOut")
     end
     if case.expected then
-      heading "Expected"
+      heading(case.expected_source and ("Expected (%s)"):format(case.expected_source) or "Expected")
       values(case.expected, differs and case.output or nil, "LeetPanelDiffExp")
     end
   end
@@ -145,12 +168,7 @@ function M.result(model, index, labels, hint)
       end
     end
   end
-  if model.error_lines then
-    for _, line in ipairs(model.error_lines) do
-      lines[#lines + 1] = INDENT .. line
-      mark(#INDENT, -1, "LeetPanelProblem")
-    end
-  end
+  failure(model.error_lines, model.frames)
   if model.stdout then
     heading "Stdout"
     values(model.stdout)
@@ -160,7 +178,7 @@ function M.result(model, index, labels, hint)
   lines[#lines + 1] = ""
   lines[#lines + 1] = hint
   mark(0, -1, "LeetPanelHint")
-  return lines, marks
+  return lines, marks, places
 end
 
 --- The lines and highlights of the Test Result tab before there is a result: `words`, then `hint`.

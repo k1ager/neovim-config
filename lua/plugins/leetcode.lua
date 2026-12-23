@@ -25,6 +25,8 @@ local PARTS = {
   "user.leetcode.python",
   "user.leetcode.keys",
   "user.leetcode.panel",
+  "user.leetcode.localrun",
+  "user.leetcode.localrun.debug",
   "user.leetcode.pane",
   "user.leetcode.solutions",
   "user.leetcode.exit",

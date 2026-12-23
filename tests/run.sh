@@ -8,9 +8,9 @@
 set -u
 
 # Tests of single modules, in a Neovim that loads no configuration.
-clean_tests=(ai_sandbox ai_sandbox_parts ai_provider claude_code leetcode_cases leetcode_reader)
+clean_tests=(ai_sandbox ai_sandbox_parts ai_provider claude_code leetcode_cases leetcode_local leetcode_reader)
 # Tests inside the whole configuration. They call `whole_config()` of tests/harness.lua.
-config_tests=(ai_sandbox_chat autopairs comment_keys dap_view git_commit git_keys git jupyter leetcode leetcode_exit leetcode_panel leetcode_problem leetcode_python leetcode_resume leetcode_tree leetcode_views markdown_preview multicursor neotest_keys signature_help tree_keys)
+config_tests=(ai_sandbox_chat autopairs comment_keys dap_view git_commit git_keys git jupyter leetcode leetcode_debug leetcode_exit leetcode_localrun leetcode_panel leetcode_problem leetcode_python leetcode_resume leetcode_tree leetcode_views markdown_preview multicursor neotest_keys signature_help tree_keys)
 # Files the tests load, which are no tests.
 helpers=(harness leetcode_stub)
 seconds_per_test=300

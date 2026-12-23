@@ -58,6 +58,13 @@ local function hints()
     source = hint { { "source", "cases" }, { "reset_cases", "reset" }, unpack(TAB_KEYS) },
     text = hint { { "reset_cases", "reset" }, unpack(TAB_KEYS) },
     result = hint { { "next_case", "prev_case", "case" }, { "use_input", "use the failing input" }, unpack(TAB_KEYS) },
+    ["local"] = hint {
+      { "next_case", "prev_case", "case" },
+      { "local_run", "run again" },
+      { "local_debug", "debug" },
+      { "error_line", "error's line" },
+      unpack(TAB_KEYS),
+    },
   }
 end
 
@@ -75,7 +82,9 @@ end
 ---@field height integer? the window's height when it was last hidden
 ---@field pending user.leetcode.panel.Sent? what was sent, until its verdict
 ---@field model user.leetcode.panel.Model? what the Test Result tab shows
----@field on_close fun() called as the problem closes
+---@field places { row: integer, line: integer }[] the rows of the Test Result tab that name a line of the solution
+---@field local_run { stop: fun() }? the local run that is going (lua/user/leetcode/localrun/init.lua sets it)
+---@field events user.leetcode.panel.Events
 local Console = {}
 Console.__index = Console
 
@@ -169,7 +178,8 @@ end
 function Console:draw_result()
   local lines, marks
   if self.model then
-    lines, marks = render.result(self.model, self.result_selected, self.shape.labels, self.hints.result)
+    local keys_hint = self.model.kind == "local" and self.hints["local"] or self.hints.result
+    lines, marks, self.places = render.result(self.model, self.result_selected, self.shape.labels, keys_hint)
   else
     local run, submit = keys().lhs "run", keys().lhs "submit"
     lines, marks = render.no_result(("No result yet: run (%s) or submit (%s)."):format(run, submit), self.hints.result)
@@ -182,6 +192,14 @@ function Console:set_model(model)
   self.model, self.result_selected = model, model.first_failed or 1
   self:draw_result()
   self:refresh()
+end
+
+--- Shows the Test Result tab with `model`.
+---@param model user.leetcode.panel.Model
+function Console:show_result(model)
+  self.tab = "result"
+  self:set_model(model)
+  self:show(false)
 end
 
 -- Puts the cursor of the panel's window on line `row` of the buffer it shows, or on its last line.
@@ -327,6 +345,33 @@ function Console:toggle_source()
   self:show(false)
 end
 
+--- The number of the case on screen, in either tab.
+---@return integer
+function Console:case_on_screen()
+  if self.tab == "result" and self.model and self.model.cases[self.result_selected] then return self.result_selected end
+  if not self.source_buf then return self.selected end
+  local row = self:shown() and self.tab == "testcase" and vim.api.nvim_win_get_cursor(self.win)[1] or 1
+  return cases.source_case_at(editor.lines(self.source_buf), row, self.shape)
+end
+
+--- Goes to the line of the solution that the result names under the cursor, else to the last one it names, which
+--- is where the error was raised.
+function Console:go_to_error()
+  local place = self.places[#self.places]
+  if not place then return tell "the result names no line of the solution." end
+  if vim.api.nvim_get_current_win() == self.win and self.tab == "result" then
+    local row = vim.api.nvim_win_get_cursor(self.win)[1]
+    place = vim.iter(self.places):find(function(other) return other.row == row end) or place
+  end
+  local solution = self.problem.winid
+  vim.api.nvim_set_current_win(solution)
+  -- (the solution may have lost lines since)
+  local last = vim.api.nvim_buf_line_count(vim.api.nvim_win_get_buf(solution))
+  vim.cmd "normal! m'"
+  vim.api.nvim_win_set_cursor(solution, { math.min(place.line, last), 0 })
+  vim.cmd "normal! ^zv"
+end
+
 -- Shows what keeps the cases from being sent, where it is.
 function Console:refuse(problem)
   self.tab = "testcase"
@@ -339,21 +384,30 @@ function Console:refuse(problem)
   tell(problem.text .. " Not run.")
 end
 
+--- The cases, when every one can be run; else nil, after showing what keeps them from it.
+---@return string[][]?
+function Console:checked_cases()
+  local list, problem = self:read_cases()
+  if list then
+    local _
+    _, problem = cases.validate(list, self.shape, true)
+  end
+  if problem then return self:refuse(problem) end
+  return list
+end
+
 --- :Leet run and :Leet submit: checks the cases (for a run), then has leetcode.nvim send them, or the submission,
---- and shows the Test Result tab. Sends nothing when the cases cannot be sent, when a verdict is still awaited or
---- when the solution lacks its code markers.
+--- and shows the Test Result tab. Sends nothing when the cases cannot be sent, when a verdict is still awaited, when
+--- a local run is going or when the solution lacks its code markers.
 ---@param submit boolean
 function Console:run(submit)
   if plugin.runner_busy() then return tell "a run or submission is still waiting for LeetCode's verdict." end
+  if self.local_run then return tell(("a local run is still going: %s stops it."):format(keys().lhs "local_run")) end
   ---@type user.leetcode.panel.Sent
   local sent = { kind = submit and "submission" or "run", cases = {}, shape = self.shape }
   if not submit then
-    local list, problem = self:read_cases()
-    if list then
-      local _
-      _, problem = cases.validate(list, self.shape, true)
-    end
-    if problem then return self:refuse(problem) end
+    local list = self:checked_cases()
+    if not list then return end
     sent.cases, sent.text = list, cases.serialise(list)
   end
   self.pending = sent
@@ -366,9 +420,7 @@ function Console:run(submit)
     self.pending = nil
     return
   end
-  self.tab = "result"
-  self:set_model(result.waiting(sent.kind, "sending"))
-  self:show(false)
+  self:show_result(result.waiting(sent.kind, "sending"))
 end
 
 --- What the console does for leetcode.nvim.
@@ -399,6 +451,9 @@ function Console:handlers()
       if not sent then return end
       self.pending = nil
       self:set_model(result.from_response(item, sent))
+      for _, known in ipairs(result.expected_outputs(item, sent)) do
+        self.events.expected_output(self.problem.slug, known.lines, known.output, sent.kind)
+      end
     end,
   }
 end
@@ -412,7 +467,10 @@ function Console:close()
     local done, err = pcall(step, ...)
     if not done then failures[#failures + 1] = tostring(err) end
   end
-  try(self.on_close)
+  try(self.events.closing)
+  local local_run = self.local_run
+  self.local_run = nil
+  if local_run then try(local_run.stop) end
   if self.win then try(window.close, self.win) end
   self.win = nil
   for _, buf in ipairs(vim.list_extend({ self.result_buf, self.source_buf }, self.case_bufs)) do
@@ -421,12 +479,15 @@ function Console:close()
   if #failures > 0 then error("the testcase panel did not close cleanly: " .. table.concat(failures, "; "), 0) end
 end
 
---- A panel for `problem`, with LeetCode's examples as its cases, not shown yet. `on_close` is called as the
---- problem closes.
+---@class user.leetcode.panel.Events what a panel tells
+---@field closing fun() the problem closes
+---@field expected_output fun(slug: string, lines: string[], output: string, source: "run"|"submission") LeetCode named the output it expects for a case
+
+--- A panel for `problem`, with LeetCode's examples as its cases, not shown yet.
 ---@param problem user.leetcode.Problem
----@param on_close fun()
+---@param events user.leetcode.panel.Events
 ---@return user.leetcode.panel.Console
-function M.new(problem, on_close)
+function M.new(problem, events)
   local self = setmetatable({
     problem = problem,
     shape = cases.shape(problem.examples, problem.meta),
@@ -436,7 +497,8 @@ function M.new(problem, on_close)
     tab = "testcase",
     selected = 1,
     result_selected = 1,
-    on_close = on_close,
+    places = {},
+    events = events,
   }, Console)
   self:fill(vim.deepcopy(self.shape.examples), false)
   self:draw_result()

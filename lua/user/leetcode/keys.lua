@@ -31,12 +31,14 @@ local function panel_key(name, lhs, desc, action)
 end
 
 -- The keys, by the name messages use for them (M.lhs). `run` is a :Leet subcommand, or a function of the buffer.
--- Reserved for later phases: <Leader>Lx, LX.
 local KEYS = {
   { name = "run", lhs = "<Leader>Lr", desc = "Run against the testcases", run = "run", where = PROBLEM },
   { name = "submit", lhs = "<Leader>Ls", desc = "Submit", run = "submit", where = PROBLEM },
   -- (:Leet console reaches the panel, which has taken the place of the plugin's console)
   { name = "console", lhs = "<Leader>Lc", desc = "Testcase panel", run = "console", where = PROBLEM },
+  panel_key("local_run", "<Leader>Lx", "Run on this machine", "run_here"),
+  panel_key("local_debug", "<Leader>LX", "Debug this case", "debug_case"),
+  panel_key("error_line", "<Leader>Lj", "Go to the error's line", "go_to_error"),
   panel_key("panel_tab", "<Leader>Lt", "Testcase / Test Result", "switch_tab"),
   panel_key("next_case", "<Leader>Ln", "Next case", "next_case"),
   panel_key("prev_case", "<Leader>LN", "Previous case", "prev_case"),

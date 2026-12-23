@@ -207,6 +207,11 @@ local run, err = xpcall(function()
   local view, terminal = debug_windows()
   ok("the debug UI is one window", #vim.api.nvim_tabpage_list_wins(0) == 2 and terminal == nil)
   ok(
+    "nvim-dap-view marks it (w:dapview_win), by which a LeetCode tab closes it with its problem",
+    require("user.leetcode.localrun.debug").is_window(view)
+      and not require("user.leetcode.localrun.debug").is_window(source_win)
+  )
+  ok(
     "the debug window is below the source",
     vim.api.nvim_win_get_position(view)[1] > vim.api.nvim_win_get_position(source_win)[1]
       and vim.api.nvim_win_get_width(view) == vim.o.columns

@@ -71,6 +71,9 @@ return {
         end
         dap.configurations.lua = vim.list_extend(dap.configurations.lua or {}, configurations)
       end
+
+      -- the testcases of an open LeetCode problem, on F5 in its solution
+      require("user.leetcode.localrun.debug").register(dap)
     end,
   },
   -- nvim-dap-view is the debug UI here

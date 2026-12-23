@@ -1,4 +1,5 @@
--- The LeetCode view in neo-tree inside the whole configuration (lua/user/leetcode/tree/), with what it uses of
+-- The LeetCode view in neo-tree inside the whole configuration (lua/user/leetcode/tree/, and
+-- lua/user/leetcode/localrun/anchor.lua, which closes it with its problem), with what it uses of
 -- lua/user/leetcode/plugin.lua, lua/plugins/neo-tree.lua, lua/plugins/astrocore.lua and lua/plugins/leetcode.lua.
 --   bash tests/run.sh leetcode_tree
 -- Run it after changing those files, and before keeping an update of leetcode.nvim, neo-tree or AstroNvim in
@@ -226,6 +227,7 @@ local run, err = xpcall(function()
   require("lazy").load { plugins = { "which-key.nvim" } }
   api.nvim_exec_autocmds("VimEnter", { modeline = false })
   local plugin = require "user.leetcode.plugin"
+  local anchor = require "user.leetcode.localrun.anchor"
   local view = require "user.leetcode.tree.view"
   local cleanup = vim.tbl_map(
     function(au) return au.event end,
@@ -398,7 +400,7 @@ local run, err = xpcall(function()
     ok(
       "the cleanup's WinClosed runs before neo-tree's (else close_if_last_window acts first on a LeetCode tab), "
         .. when,
-      view.cleanup_runs_first() and vim.tbl_contains(winclosed_groups(), "NeoTree"),
+      anchor.cleanup_runs_first() and vim.tbl_contains(winclosed_groups(), "NeoTree"),
       vim.inspect(winclosed_groups())
     )
   end
@@ -982,7 +984,7 @@ local run, err = xpcall(function()
   end
   ok(
     "R4: (the cleanup's WinClosed now runs after neo-tree's)",
-    not view.cleanup_runs_first(),
+    not anchor.cleanup_runs_first(),
     vim.inspect(winclosed_groups())
   )
   mark = #notes

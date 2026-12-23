@@ -16,8 +16,8 @@ local M = {}
 
 --- The tests to run (tests/run.sh) before keeping an update of leetcode.nvim: the ones that fail when a part of
 --- the plugin used here has changed.
-M.UPDATE_TESTS =
-  "leetcode leetcode_problem leetcode_exit leetcode_python leetcode_resume leetcode_tree leetcode_panel leetcode_views"
+M.UPDATE_TESTS = "leetcode leetcode_problem leetcode_exit leetcode_python leetcode_resume leetcode_tree "
+  .. "leetcode_panel leetcode_views leetcode_localrun leetcode_debug"
 
 --- How long, in seconds, curl may take over a run, a submission or a check of their verdict before it gives up
 --- (exit 28), instead of leaving the runner busy for as long as a connection hangs.
@@ -623,6 +623,17 @@ function M.problem_of(q)
   local problem = { slug = fetched.title_slug, winid = q.winid, examples = examples, meta = fetched.meta_data }
   questions[problem] = q
   return problem
+end
+
+--- The description of `problem` as LeetCode sent it, untrusted HTML; nil when LeetCode sent none.
+---@param problem user.leetcode.Problem
+---@return string?
+function M.description_html(problem)
+  local fetched = assert(questions[problem], "description_html takes a problem of problem_of").q
+  if type(fetched) ~= "table" or fetched.content == nil then
+    changed "a problem no longer keeps its description (question.q.content)"
+  end
+  return type(fetched.content) == "string" and fetched.content or nil
 end
 
 --- Puts a console of ours in place of leetcode.nvim's for the problem `q` (leetcode.nvim's object, as its

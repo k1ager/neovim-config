@@ -1,8 +1,8 @@
 -- What the Test Result tab shows, as data: LeetCode's answer to a run or a submission made into a model, and the
--- models of the states before there is an answer. Every field of an answer is untrusted: one of the wrong type
--- counts as absent, and every text is cut to a size and has its invisible characters spelled out
--- (lua/user/leetcode/untrusted.lua). Knows nothing of buffers or of leetcode.nvim, and loads in a Neovim without
--- the configuration (tests/leetcode_cases.lua).
+-- models of the states before there is an answer (a local run's are made in lua/user/leetcode/localrun/report.lua).
+-- Every field of an answer is untrusted: one of the wrong type counts as absent, and every text is cut to a size and
+-- has its invisible characters spelled out (lua/user/leetcode/untrusted.lua). Knows nothing of buffers or of
+-- leetcode.nvim, and loads in a Neovim without the configuration (tests/leetcode_cases.lua).
 local cases = require "user.leetcode.panel.cases"
 local untrusted = require "user.leetcode.untrusted"
 
@@ -14,10 +14,10 @@ M.FIELD_MAX_LINES = 2000
 -- A text shown inside a line of ours: a verdict, a runtime.
 local SHORT_MAX_BYTES = 200
 
----@alias user.leetcode.panel.Kind "run"|"submission"
+---@alias user.leetcode.panel.Kind "run"|"submission"|"local"
 
 ---@class user.leetcode.panel.Sent what a run or submission was sent with
----@field kind user.leetcode.panel.Kind
+---@field kind "run"|"submission"
 ---@field cases string[][] the cases a run was sent with (none for a submission)
 ---@field shape user.leetcode.panel.Shape
 
@@ -28,10 +28,19 @@ local SHORT_MAX_BYTES = 200
 ---@field expected string[]?
 ---@field stdout string[]?
 ---@field pass boolean? nil when LeetCode did not say
+---@field status string? a local run's: what became of the case
+---@field notes string[]? a local run's: sentences of ours below the status
+---@field expected_source string? a local run's: where the expected output is from, in words of ours
+---@field error_lines string[]? a local run's: the error that ended the case
+---@field frames user.leetcode.panel.Frame[]? a local run's: the solution's lines the error went through, the innermost last
+
+---@class user.leetcode.panel.Frame
+---@field line integer? the line of the solution's file; nil for a remark between two frames
+---@field text string
 
 ---@class user.leetcode.panel.Model
 ---@field kind user.leetcode.panel.Kind
----@field class "accepted"|"failed"|"limit"|"error"|"unknown"|"waiting"
+---@field class "accepted"|"failed"|"limit"|"error"|"unknown"|"waiting"|"local"
 ---@field verdict string the words after "Run: " or "Submission: "
 ---@field runtime string?
 ---@field memory string?
@@ -44,6 +53,7 @@ local SHORT_MAX_BYTES = 200
 ---@field last user.leetcode.panel.Block? the case a submission ended at
 ---@field last_input string[]? that case's input as LeetCode sent it, to use as a testcase
 ---@field error_lines string[]? a compile or runtime error
+---@field frames user.leetcode.panel.Frame[]? the solution's line that error is at
 ---@field stdout string[]? what was printed before a run ended in an error or at a limit
 ---@field notes string[] sentences of ours below the header
 
@@ -126,6 +136,28 @@ end
 local function last_printed(item)
   local list = texts(item.std_output_list)
   return list and printed(list[#list]) or nil
+end
+
+--- The outputs LeetCode named in `item`, its answer to what was sent with `sent`: each with the case's lines it
+--- expects it for.
+---@param item table
+---@param sent user.leetcode.panel.Sent
+---@return { lines: string[], output: string }[]
+function M.expected_outputs(item, sent)
+  local found = {}
+  local function add(lines, output)
+    local whole = sent.shape.lines ~= nil and lines ~= nil and #lines == sent.shape.lines
+    if whole and output and output ~= "" then found[#found + 1] = { lines = lines, output = output } end
+  end
+  if sent.kind == "submission" then
+    local raw = text(item.last_testcase)
+    add(raw and input_lines(raw), text(item.expected_output))
+  elseif item.status_code == 10 then
+    for i, output in ipairs(texts(item.expected_code_answer) or {}) do
+      add(sent.cases[i], output)
+    end
+  end
+  return found
 end
 
 --- The model of LeetCode's answer `item` (decoded JSON, with a status code) to what was sent with `sent`.

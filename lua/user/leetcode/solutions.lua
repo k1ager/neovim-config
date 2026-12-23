@@ -8,12 +8,18 @@ local M = {}
 
 local augroup -- from on_enter to on_leave
 
+--- Writes the solution `buf` to its file when it is modified, without format-on-save or any other write hook.
+--- Raises when it cannot be written.
+---@param buf integer
+function M.write(buf)
+  vim.api.nvim_buf_call(buf, function() vim.cmd "silent noautocmd update" end)
+end
+
 -- Writes `buf` when it is a modified solution, before leetcode.nvim deletes it. Not while Neovim quits: its own
 -- checks decide then.
 local function save(buf)
   if vim.v.exiting ~= vim.NIL or not vim.bo[buf].modified or buffers.kind(buf) ~= "solution" then return end
-  -- (noautocmd: no format-on-save or other write hook runs on a buffer about to go)
-  local written, err = pcall(vim.api.nvim_buf_call, buf, function() vim.cmd "silent noautocmd update" end)
+  local written, err = pcall(M.write, buf)
   if written then return end
   local what_now = plugin.is_problem_buffer(buf)
       and "as its window closed: %s. leetcode.nvim deletes the buffer now, so these edits are lost."
@@ -43,7 +49,7 @@ function M.close(buf)
   if buffers.kind(buf) ~= "solution" then
     error(("LeetCode: buffer %d is no open problem's solution"):format(buf), 2)
   end
-  require("user.leetcode.tree.view").before_problem_closes(buf)
+  require("user.leetcode.localrun.anchor").before_problem_closes(buf)
   -- (Neovim closes the solution's window, wherever it is; leetcode.nvim then closes the rest of the problem)
   local deleted, err = pcall(vim.cmd.bdelete, { args = { buf }, mods = { confirm = true } })
   -- Cancel to the question keeps the buffer modified (as does a save that failed, which Neovim reports), and
