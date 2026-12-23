@@ -34,7 +34,8 @@ local function core_roots()
   for _, what in ipairs { "config", "data", "state", "cache" } do
     add(vim.fn.stdpath(what))
   end
-  for _, path in ipairs { "~/.claude", "~/.claude.json", "~/.config/codecompanion", "~/.agents" } do
+  -- (~/.opencode: the `opencode` binary Neovim runs, outside the sandbox)
+  for _, path in ipairs { "~/.claude", "~/.claude.json", "~/.config/codecompanion", "~/.agents", "~/.opencode" } do
     add(path)
   end
   local srt = srt_path()
@@ -185,6 +186,13 @@ function M.check_path(path, write, keep_link)
   return nil, target
 end
 
+--- The first `denyRead` entry of `fs` (spelled as a path) that is `path` (resolved) or lies above it, or nil.
+local function hiding_entry(path, fs)
+  for _, entry in ipairs(list(fs.denyRead)) do
+    if covered(path, entry) then return entry_path(entry) end
+  end
+end
+
 --- Why the search tools cannot run (they list and read whatever is below the project directory, and neither
 --- knows srt-ai.json), or nil when they can.
 local function search_problem()
@@ -194,12 +202,20 @@ local function search_problem()
   if not root then return gone end
   local broad = too_broad(root, core_roots())
   if broad then return broad end
+  local function refuse(hidden, path)
+    return ("a search of %s would also read %s, which is protected (%s, in %s). Read single files instead."):format(
+      root,
+      hidden,
+      path,
+      State.settings_file
+    )
+  end
+  local hiding = hiding_entry(root, s.filesystem)
+  if hiding then return refuse(root, hiding) end
   for _, entry in ipairs(list(s.filesystem.denyRead)) do
     local path = entry_path(entry)
     local hidden
-    if path and covered(root, path) then
-      hidden = root
-    elseif path and not is_pattern(path) then
+    if path and not is_pattern(path) then
       local real = resolve(path)
       if within(real, root) and uv.fs_lstat(real) then hidden = real end
     elseif path then
@@ -210,14 +226,7 @@ local function search_problem()
         end
       end
     end
-    if hidden then
-      return ("a search of %s would also read %s, which is protected (%s, in %s). Read single files instead."):format(
-        root,
-        hidden,
-        path,
-        State.settings_file
-      )
-    end
+    if hidden then return refuse(hidden, path) end
   end
 end
 
@@ -250,6 +259,15 @@ local function command_problem()
     local path = entry_path(entry)
     local wide = path and too_broad(resolve(path), roots)
     if wide then return ("allowWrite in %s has `%s`: %s"):format(State.settings_file, path, wide) end
+    -- (srt binds every allowWrite path back in over a denyRead entry that hides it, and `.` is the directory
+    -- Neovim is in: there the entry hides nothing from a command)
+    local hiding = path and hiding_entry(resolve(path), fs)
+    if hiding then
+      return (
+        "allowWrite in %s has `%s`, which denyRead hides (`%s`): srt would give a command that path all the "
+        .. "same. The user has to `:cd` into the project first (for `.`), or take one of the two entries out."
+      ):format(State.settings_file, path, hiding)
+    end
   end
   -- Inside one of the editor's own directories it is srt that keeps a command from writing there, and only
   -- when denyWrite names the directory (or one above it): the literal entries have to match this machine.

@@ -1,8 +1,9 @@
 -- The git keys of a file buffer inside the whole configuration: they only look (lua/plugins/gitsigns.lua, and the
--- git parts of astrocore.lua, snacks.lua and diffview.lua there).
+-- git parts of astrocore.lua, snacks.lua and diffview.lua there, with lazygit's key as AstroNvim maps it where
+-- lazygit is installed).
 --   bash tests/run.sh git_keys
--- Run it after changing those files and after an update of AstroNvim, gitsigns, snacks or diffview: the keys and
--- actions that are taken out are theirs.
+-- Run it after changing those files and after an update of AstroNvim, lazy.nvim, gitsigns, snacks or diffview: the
+-- keys and actions that are taken out are theirs.
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 harness.whole_config()
@@ -64,6 +65,21 @@ local run, err = xpcall(function()
   for _, lhs in ipairs { "<Leader>gb", "<Leader>gT" } do
     ok(lhs .. " opens no picker that changes the repository", vim.fn.maparg(lhs, "n") == "", vim.fn.maparg(lhs, "n"))
   end
+
+  -- lazygit is not installed on every machine and AstroNvim maps its keys only where it is: the options are
+  -- resolved as lazy.nvim merges them, with lazygit found (`_values`, lazy.nvim's own: `values` keeps what was
+  -- merged at startup)
+  local executable = vim.fn.executable
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.fn.executable = function(name) return name == "lazygit" and 1 or executable(name) end
+  local resolved, merged = pcall(function()
+    local plugin = require("lazy.core.config").plugins.astrocore
+    return require("lazy.core.plugin")._values(plugin, plugin, "opts").mappings.n
+  end)
+  vim.fn.executable = executable
+  assert(resolved, merged)
+  ok("<Leader>tl opens lazygit when it is installed", merged["<Leader>tl"], vim.inspect(merged["<Leader>tl"]))
+  ok("<Leader>gg opens no lazygit", not merged["<Leader>gg"], vim.inspect(merged["<Leader>gg"]))
 
   local picker = require("snacks.picker.config").get
   for _, source in ipairs { "git_log", "git_log_file", "git_log_line" } do

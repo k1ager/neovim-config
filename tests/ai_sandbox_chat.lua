@@ -60,6 +60,26 @@ local run, err = xpcall(function()
   ok("memory is off", config.interactions.chat.tools.memory.enabled == false)
   ok("code review is off", config.interactions.code_review.enabled == false)
   ok("CodeCompanion's own rule groups are not offered", config.rules.opts.show_presets == false)
+  local offered = require("codecompanion.adapters.ui").get_adapters_list "opencode"
+  for _, name in ipairs { "gemini_legacy", "mistral", "copilot", "azure_openai", "serply", "codex", "gemini_cli" } do
+    ok(
+      "a preset adapter is not offered in a chat: " .. name,
+      not vim.list_contains(offered, name),
+      vim.inspect(offered)
+    )
+  end
+  -- (`:CodeCompanionCmd` and the background tasks default to the Copilot preset, which resolves by its module name)
+  for _, interaction in ipairs { "cmd", "background", "inline" } do
+    local adapter = config.interactions[interaction].adapter
+    local name = type(adapter) == "table" and adapter.name or adapter
+    ok(
+      "the adapter of " .. interaction .. " is a configured one",
+      type(name) == "string"
+        and name ~= "opts"
+        and (config.adapters.http[name] ~= nil or config.adapters.acp[name] ~= nil),
+      vim.inspect(name)
+    )
+  end
   ok("web tools ask first", config.interactions.chat.tools.fetch_webpage.opts.protect == true)
   local anthropic = require("codecompanion.adapters").resolve "anthropic"
   ok(

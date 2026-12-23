@@ -38,6 +38,9 @@ return {
         -- AstroNvim's branch and stash pickers: the repository is changed from the file tree (plugins/neo-tree.lua)
         ["<Leader>gb"] = false,
         ["<Leader>gT"] = false,
+        -- AstroNvim's lazygit where it is installed: the <Leader>g keys only look (<Leader>tl opens it among the
+        -- terminals)
+        ["<Leader>gg"] = false,
         ["<Leader>C"] = false, -- AstroNvim's force close buffer: <Leader>X does that
         ["<Leader>c"] = { false, desc = "Folds close/open" }, -- `false` drops AstroNvim's close buffer, the group stays
         ["<Leader>cc"] = { "<Cmd>foldclose<CR>", desc = "Close fold" },

@@ -498,6 +498,13 @@ for _, dir in ipairs { "/.config", "/.local", "/.local/share", "/.cache", "/.loc
   path_case(dir .. ": write", "x.txt", true, "contains")
   path_case(dir .. ": read", "x.txt", false, "contains")
 end
+-- OpenCode's files: the service's password (state), the providers' credentials and sessions (data), the
+-- configuration, and the cache
+for _, dir in ipairs { "/.config/opencode", "/.local/share/opencode", "/.local/state/opencode", "/.cache/opencode" } do
+  write(home .. dir .. "/service.json", "{}")
+  cd(home .. dir)
+  path_case("OpenCode's files are hidden: " .. dir, "service.json", false, "protected")
+end
 -- the editor's own directories: refused by the entries of srt-ai.json, and without them all the same
 for _, with_entries in ipairs { true, false } do
   settings(not with_entries and function(s)
@@ -526,6 +533,8 @@ for _, with_entries in ipairs { true, false } do
   path_case("~/.claude: write" .. label, "settings.json", true, expect)
   cd(home .. "/.local/bin")
   path_case("srt's directory: write" .. label, "another-tool", true, expect)
+  cd(home .. "/.opencode/bin")
+  path_case("OpenCode's binary: write" .. label, "opencode", true, expect)
   cd(vim.fs.dirname(runtime))
   path_case("srt itself: write" .. label, "cli.js", true, expect)
 end
@@ -704,6 +713,19 @@ cd(proj)
 blocked_case("project: commands run", true)
 cd(home .. "/work")
 blocked_case("directory without git: commands run", true)
+cd(home .. "/.ssh")
+blocked_case("in a directory denyRead hides: commands refuse", "hides")
+cd(home .. "/.ssh/sub")
+blocked_case("below a directory denyRead hides: commands refuse", "hides")
+-- (Neovim's directory is the real one: a link into it gets there too)
+link(home .. "/.ssh", home .. "/work/ssh-link")
+cd(home .. "/work/ssh-link")
+blocked_case("in a link to a directory denyRead hides: commands refuse", "hides")
+cd(proj)
+uv.fs_unlink(home .. "/work/ssh-link")
+settings(function(s) table.insert(s.filesystem.allowWrite, "~/.ssh/tmp") end)
+blocked_case("an allowWrite entry in a directory denyRead hides: commands refuse", "hides")
+settings()
 cd(home)
 blocked_case("home: commands refuse", "home directory")
 cd(home .. "/.config")
@@ -716,6 +738,14 @@ end)
 blocked_case("the configuration without its denyWrite entry", "does not list")
 cd(proj)
 blocked_case("that entry does not matter elsewhere", true)
+settings()
+cd(home .. "/.opencode/bin")
+blocked_case("OpenCode's binary: commands run (srt denies the writes)", true)
+settings(function(s)
+  s.filesystem.denyWrite = vim.tbl_filter(function(e) return e ~= "~/.opencode" end, s.filesystem.denyWrite)
+end)
+blocked_case("OpenCode's binary without its denyWrite entry", "does not list")
+cd(proj)
 settings(function(s) table.insert(s.filesystem.denyWrite, "**/.env") end)
 blocked_case("a pattern in denyWrite", "pattern")
 settings(function(s) table.insert(s.filesystem.allowWrite, "~") end)
@@ -1005,6 +1035,8 @@ tool_case("home: grep_search", "grep_search", { query = "secret" }, "home direct
 tool_case("home: file_search", "file_search", { query = "**/*" }, "home directory")
 tool_case("home: create_file", "create_file", { filepath = ".bashrc", content = "x" }, "home directory")
 tool_case("home: read_file", "read_file", { filepath = "proj/src/a.lua" }, "home directory")
+cd(home .. "/.ssh/sub")
+tool_case("search below a directory denyRead hides", "grep_search", { query = "key" }, "protected")
 cd(proj)
 settings(function(s) table.insert(s.filesystem.denyRead, proj .. "/keys-*") end)
 tool_case("search with a protected path below", "grep_search", { query = "key" }, "protected")
@@ -2076,6 +2108,19 @@ local function keys_kept_from_claude_code(opts)
   end
   return seen > 0, seen
 end
+--- The adapters of `:CodeCompanionCmd`, the background tasks and `:CodeCompanion` are among the ones configured:
+--- CodeCompanion's default for the first two is its Copilot preset, which resolves by its module name all the same.
+local function interactions_use_configured_adapters(o)
+  for _, interaction in ipairs { "cmd", "background", "inline" } do
+    local adapter = vim.tbl_get(o, "interactions", interaction, "adapter")
+    local name = type(adapter) == "table" and adapter.name or adapter
+    local configured = type(name) == "string"
+      and name ~= "opts"
+      and (o.adapters.http[name] ~= nil or o.adapters.acp[name] ~= nil)
+    if not configured then return false, interaction .. ": " .. vim.inspect(name) end
+  end
+  return true
+end
 -- The Anthropic adapter looks its key up and asks the API for its models. It finds a key in the environment,
 -- before the keyring is asked, and its request is answered here.
 vim.env.ANTHROPIC_API_KEY = "sk-ant-not-a-key-of-anyone"
@@ -2109,6 +2154,12 @@ end
 ok("options: no adapter follows a redirect", no_redirects(opts))
 ok("options: the Anthropic adapter asks for its models through lua/user/ai/stream.lua", asked_for_models > 0)
 ok("options: the adapters' server-side tools are off", server_tools_off(opts))
+ok(
+  "options: only the configured adapters",
+  vim.tbl_get(opts, "adapters", "http", "opts", "show_presets") == false
+    and vim.tbl_get(opts, "adapters", "acp", "opts", "show_presets") == false
+)
+ok("options: no interaction uses a preset adapter", interactions_use_configured_adapters(opts))
 ok(
   "options: skills come from your own directories only",
   #opts.skills.dirs > 0 and vim.iter(opts.skills.dirs):all(function(dir) return vim.startswith(dir, "~/") end),
@@ -2153,6 +2204,12 @@ local function locked_case(name, break_it, mend)
   ok(name .. ": no rules files", locked.rules.opts.chat.enabled == false and #locked.rules.opts.inline.autoload == 0)
   ok(name .. ": no code review", locked.interactions.code_review.enabled == false)
   ok(name .. ": the adapters' server-side tools are off", server_tools_off(locked))
+  ok(
+    name .. ": only the configured adapters",
+    vim.tbl_get(locked, "adapters", "http", "opts", "show_presets") == false
+      and vim.tbl_get(locked, "adapters", "acp", "opts", "show_presets") == false
+  )
+  ok(name .. ": no interaction uses a preset adapter", interactions_use_configured_adapters(locked))
   ok(name .. ": no adapter follows a redirect", no_redirects(locked))
   -- (CodeCompanion's own request for Anthropic's models has the key among curl's arguments)
   local system, asked = vim.system, 0

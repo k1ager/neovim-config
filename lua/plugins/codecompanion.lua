@@ -16,6 +16,10 @@ local server_tools = {
 -- a header of the provider's own (x-api-key, x-goog-api-key). An API does not redirect: no redirects.
 local no_redirects = { "--max-redirs", "0" }
 
+-- only the adapters below: CodeCompanion's presets would be offered in a chat, and some put a key among
+-- curl's arguments (gemini_legacy in its address, mistral and copilot when they list models)
+local only_configured = { show_presets = false }
+
 --- `available_tools` for the adapter `name`: every one of its server-side tools switched off.
 local function no_server_tools(name)
   local tools = {}
@@ -137,15 +141,20 @@ local function locked_down()
       schema = { model = { default = "claude-opus-5-5", choices = function() return known end } },
     })
   end
+  adapters.opts = only_configured
   return {
     interactions = {
       chat = { adapter = "opencode", tools = tools },
       inline = { adapter = "opencode" },
+      -- (CodeCompanion's default for both is its Copilot preset)
+      cmd = { adapter = "opencode" },
+      background = { adapter = "opencode" },
       code_review = { enabled = false },
     },
     adapters = {
       http = adapters,
       acp = {
+        opts = only_configured,
         claude_code = function() return require("codecompanion.adapters").extend("claude_code", claude_code) end,
         opencode = opencode_adapter(function() return "lean" end),
       },
@@ -284,12 +293,18 @@ return {
           },
           -- (`:CodeCompanion`, which no key runs: <Leader>Ai is lua/user/ai/inline.lua)
           inline = { adapter = "opencode" },
+          -- A preset is resolved by its module whatever `show_presets` says, and these two default to the Copilot
+          -- preset, whose tokens go among curl's arguments (`:CodeCompanionCmd` is the first; the second runs for
+          -- chat callbacks and the tool judge). An ACP adapter does nothing there.
+          cmd = { adapter = (ai.chat_adapter()) },
+          background = { adapter = (ai.chat_adapter()) },
           -- it runs `git add --all` and more outside the sandbox each time a chat is submitted, in whatever
           -- repository Neovim is in (<Leader>AR is this configuration's own review: lua/user/ai/review.lua)
           code_review = { enabled = false },
         },
         adapters = {
           http = {
+            opts = only_configured,
             anthropic = function()
               local claude = require "user.ai.claude"
               -- What the models can do, asked from the API in place of CodeCompanion (`chat_models` in
@@ -314,6 +329,7 @@ return {
             openrouter = provider_adapter "openrouter",
           },
           acp = {
+            opts = only_configured,
             opencode = opencode_adapter(function() return require("user.ai.settings").get "opencode_agent" end),
             -- Claude through the Claude Code login
             claude_code = function()
