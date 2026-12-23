@@ -84,11 +84,16 @@ local function edit(path, dir, on_close)
     on_close = function() on_close(saved) end,
   }
   require("user.float_focus").take_priority(window.win)
-  -- both on the buffer, so they go when the buffer is wiped
   vim.api.nvim_create_autocmd("BufWritePost", { buffer = buf, callback = function() saved = true end })
-  vim.api.nvim_create_autocmd("BufModifiedSet", {
-    buffer = buf,
+  -- OptionSet is no buffer's own event: it reports 'modified' for every buffer, and has to go with this one
+  local on_modified = vim.api.nvim_create_autocmd("OptionSet", {
+    pattern = "modified",
     callback = function() window:set_title(title(buf)) end,
+  })
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    buffer = buf,
+    once = true,
+    callback = function() vim.api.nvim_del_autocmd(on_modified) end,
   })
   return window
 end

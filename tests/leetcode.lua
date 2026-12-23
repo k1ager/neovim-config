@@ -112,14 +112,12 @@ local function copies_left()
   for _, name in ipairs(vim.fn.readdir(runtime)) do
     left[#left + 1] = runtime .. "/" .. name
   end
-  vim.list_extend(
-    left,
-    vim.fs.find(
-      function(name) return vim.startswith(name, "cookies.sqlite") end,
-      { path = temp_root, limit = math.huge }
-    )
+  -- (`find` also returns its errors, which `list_extend` would take for a range)
+  local in_temp = vim.fs.find(
+    function(name) return vim.startswith(name, "cookies.sqlite") end,
+    { path = temp_root, limit = math.huge }
   )
-  return left
+  return vim.list_extend(left, in_temp)
 end
 
 --- How many times sqlite3 has read a copy.

@@ -30,9 +30,7 @@ local function output_of(cmd, input)
   if vim.fn.executable(cmd[1]) == 0 then return nil, name .. " is not installed" end
   local result = vim.system(cmd, { stdin = input }):wait(SECONDS * 1000)
   -- (how `wait` reports a process that it ended itself)
-  if result.code == 124 and result.signal == 9 then
-    return nil, ("%s did not finish within %d s"):format(name, SECONDS)
-  end
+  if result.code == 124 then return nil, ("%s did not finish within %d s"):format(name, SECONDS) end
   if result.code ~= 0 or result.signal ~= 0 then
     local said = vim.trim(result.stderr or "")
     local ended = ("%s ended with code %d and signal %d"):format(name, result.code, result.signal)

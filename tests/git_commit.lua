@@ -63,6 +63,8 @@ local run, err = xpcall(function()
 
   stage "b.txt"
   local done = 0
+  local function watchers() return #vim.api.nvim_get_autocmds { event = "OptionSet", pattern = "modified" } end
+  local watchers_before = watchers()
   open { on_change = function() done = done + 1 end }
   local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
   local config = vim.api.nvim_win_get_config(win)
@@ -102,7 +104,7 @@ local run, err = xpcall(function()
   local saved, unsaved = " Commit ", " Commit " .. icon "FileModified" .. " "
   ok("the title is the name alone", title() == saved, title())
   -- Neovim reports a change of 'modified' from its main loop, which this script does not return to
-  local function modified_set() vim.api.nvim_exec_autocmds("BufModifiedSet", { buffer = buf }) end
+  local function modified_set() vim.api.nvim_exec_autocmds("OptionSet", { pattern = "modified" }) end
   vim.api.nvim_buf_set_lines(buf, 0, 1, false, { "draft" })
   modified_set()
   ok("unsaved changes are marked as in the tabline", title() == unsaved, title())
@@ -124,6 +126,7 @@ local run, err = xpcall(function()
   ok("the caller is told", done == 1, done)
   ok("the window is gone", #floats() == 0 and vim.api.nvim_get_current_win() == origin)
   ok("and so is its buffer", not vim.api.nvim_buf_is_valid(buf))
+  ok("with what watched its 'modified'", watchers() == watchers_before, watchers())
   ok("the directory of the other windows is untouched", vim.fn.getcwd() ~= dir, vim.fn.getcwd())
 
   stage "c.txt"
