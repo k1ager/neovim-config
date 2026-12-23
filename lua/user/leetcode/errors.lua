@@ -1,9 +1,7 @@
--- The texts of failed LeetCode requests, which plugin.lua's request guards put in place of leetcode.nvim's: fixed
--- texts only, never a response body or header, a cookie, or plenary's error message (which can quote the request's
--- Cookie header). Bodies and headers are only searched for fixed markers. The guards run inside libuv callbacks
--- (plenary.curl calls back from a uv check handle), where Neovim's non-fast API raises E5560 and would leave the
--- runner busy, so this module is pure Lua: no vim.fn, no vim.g, no vim.api. What a text names for finishing on
--- the website comes in as data.
+-- The texts of failed LeetCode requests, for plugin.lua's request guards. Fixed texts only: never a response body or
+-- header, a cookie, or plenary's error message, which can quote the request's Cookie header. The guards run inside
+-- libuv callbacks, where Neovim's non-fast API raises E5560 and would leave the runner busy, so this module is pure
+-- Lua: no vim.fn, no vim.g, no vim.api.
 local M = {}
 
 ---@class user.leetcode.Website how to finish on the website, as the texts name it
@@ -41,13 +39,12 @@ local function on_website(website)
   return ("use the website: %s copies the code, %s opens the problem."):format(website.copy, website.open)
 end
 
--- How much of a body is searched for a marker: the pages they come from have them near the top (a page's title,
--- its first heading), and a body can be megabytes, all lowered and searched inside the libuv callback otherwise.
+-- How much of a body is searched for a marker: the pages they come from have them near the top, and a body can be
+-- megabytes, all lowered and searched inside the libuv callback otherwise.
 local MARKED_PREFIX = 65536
 
--- The header line of Cloudflare's challenge, lowered, as one anchored pattern. (A pattern that splits a line and
--- trims its value, such as "^([^:]+):%s*(.-)%s*$", takes time quadratic in a run of spaces, and curl passes
--- header lines of 100 KB.)
+-- The header line of Cloudflare's challenge, lowered, as one anchored pattern: one that splits a line and trims its
+-- value takes time quadratic in a run of spaces, and curl passes header lines of 100 KB.
 local CHALLENGE_HEADER = "^cf%-mitigated:%s*challenge%s*$"
 
 -- The start of `body` that is searched for markers, lowered.

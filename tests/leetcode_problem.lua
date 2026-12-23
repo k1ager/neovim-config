@@ -1,24 +1,8 @@
--- LeetCode inside the whole configuration, signed in, with a problem open: the plugin's options
--- (lua/plugins/leetcode.lua), which LeetCode buffer a buffer is (lua/user/leetcode/buffers.lua) and the name of
--- solution files (lua/user/leetcode/plugin.lua), the look of the description, AstroNvim's sessions, the runner
--- after a failed request, the <Leader>L keys and the hidden keys of each kind of LeetCode buffer
--- (lua/user/leetcode/keys.lua, lua/user/hidden_keys.lua), saving and closing solutions and the reset
--- (lua/user/leetcode/solutions.lua), the browser keys (lua/user/leetcode/pages.lua), and what :Leet exit leaves.
---   tests/run.sh leetcode_problem
--- prints "ok: N checks", or what failed and exits with 1. Run it after changing those files, and before you keep
--- an update of leetcode.nvim, which-key or AstroNvim in lazy-lock.json: plugin.lua uses parts of the plugin that
--- are not its API, and the hidden keys are those the configuration has.
--- Nothing here reaches the network or starts a browser: LeetCode is the stand-in of tests/leetcode_stub.lua,
--- which serves one problem (Two Sum), and vim.ui.open is a stand-in too. The problem is opened as the plugin's
--- picker opens it, `Question(entry):mount()`. A headless Neovim answers every question with its default, so the
--- "No" to <Leader>x's question is checked by what it does (the buffer is unmodified before it goes).
--- Left to check by hand: the description beside the website (body at normal contrast, bold headings, code on a
--- faint box, the difficulty colours); a new problem in Python 3; quitting with LeetCode open keeps the dashboard's
--- Last Session from before; <Space> in a solution, the description, the testcase panel and the menu lists the groups;
--- <Leader>x answered No leaves the file as it was and closes the problem, Cancel closes nothing; <Leader>Lo and
--- each page of <Leader>LO open the right page (the forms of the editorial, solutions and submissions addresses).
--- Not checked: that nothing is written while Neovim quits (Neovim fires no BufHidden then, and v:exiting cannot
--- be set by a test).
+-- LeetCode inside the whole configuration, signed in, with a problem open: the plugin's options, the kinds of LeetCode
+-- buffers and their keys, saving, closing and resetting solutions, the browser keys, and what :Leet exit leaves.
+--   bash tests/run.sh leetcode_problem
+-- Run it after changing the LeetCode modules it requires, and before keeping an update of leetcode.nvim (plugin.lua
+-- uses parts of it that are not its API), which-key or AstroNvim (the hidden keys are those the configuration has).
 
 local here = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))
 local harness = dofile(here .. "/harness.lua")
@@ -206,7 +190,7 @@ local run, err = xpcall(function()
   api.nvim_set_current_tabpage(problem_tab)
 
   ------------------------------------------------------------------------------------------------- keys
-  -- decisions.md's lists, as the user gave them, of what goes after <Leader>
+  -- what is hidden after <Leader>, written out apart from the lists of keys.lua
   local function hidden_in_solution(rest)
     return rest:match "^[gpTWSbj]" ~= nil or vim.tbl_contains({ "X", "q", "fg", "fp", "rE", "Ac", "uA", "tn" }, rest)
   end
@@ -672,9 +656,8 @@ local run, err = xpcall(function()
     leetcode_keys(cpp_buf) == PROBLEM_KEYS,
     leetcode_keys(cpp_buf)
   )
-  -- (opening a language whose buffer was not loaded takes the keys out of the hidden solutions, through
-  -- keys.on_problem_open; switching to a loaded one does not: the Python 2 and C++ buffers keep theirs, for
-  -- :Leet exit to take out)
+  -- (switching to a language whose buffer is loaded leaves the hidden solutions their keys: the Python 2 and C++
+  -- buffers keep theirs, for :Leet exit to take out)
   open:change_lang "python"
   lang_shown("python", python2_buf)
   open:change_lang "python3"

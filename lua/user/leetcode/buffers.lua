@@ -1,6 +1,5 @@
--- Which LeetCode buffer a buffer is, and where leetcode.nvim keeps the solutions (lua/plugins/leetcode.lua sets
--- its storage directory to `home()`). Asking before the first :Leet loads nothing: no buffer is a LeetCode buffer
--- then.
+-- Which LeetCode buffer a buffer is, and where leetcode.nvim keeps the solutions. Asking for a buffer's kind before
+-- the first :Leet loads nothing: no buffer is a LeetCode buffer then.
 local plugin = require "user.leetcode.plugin"
 
 local M = {}
@@ -30,11 +29,10 @@ end
 ---@return string[]
 function M.own_filetypes() return { require("user.leetcode.panel").FILETYPE, require("user.leetcode.pane").FILETYPE } end
 
---- What `buf` (0: the current one) is to LeetCode: "menu"; "pane" for every other buffer of leetcode.nvim's own
---- (description, info and its other popups) and for the testcase panel's and the views', which one policy
---- serves; "solution" for a solution file shown in a problem tab; nil for any other buffer. A solution file in a
---- normal tab is no LeetCode buffer, and neither is a problem's solution in the moment leetcode.nvim opens it,
---- before it has registered the problem.
+--- What `buf` (0: the current one) is to LeetCode: "menu"; "pane" for every other buffer of leetcode.nvim's own and
+--- for the testcase panel's and the views'; "solution" for a solution file shown in a problem tab; nil for any other
+--- buffer. A solution file in a normal tab is no LeetCode buffer, and neither is a problem's solution in the moment
+--- leetcode.nvim opens it, before it has registered the problem.
 ---@param buf integer
 ---@return "solution"|"pane"|"menu"|nil
 function M.kind(buf)

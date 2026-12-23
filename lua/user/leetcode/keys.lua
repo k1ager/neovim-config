@@ -1,10 +1,6 @@
--- The <Leader>L keys of LeetCode buffers ("LeetCode" in which-key), and the other <Leader> keys hidden there because
--- they have no use or harm the plugin's layout (lua/user/hidden_keys.lua). Each kind of LeetCode buffer
--- (buffers.kind) gets its own keys and hides its own list: a solution hides a few groups and keys, the plugin's
--- other buffers keep a few groups and hide the rest. Both are set again on every entry into such a buffer, which
--- picks up keys made since, and are undone when LeetCode is left, or when the buffer stops being a LeetCode buffer
--- (a solution shown in a tab of its own): nothing stays in other buffers. The keys run :Leet commands, the
--- plugin's documented interface, or this configuration's own parts.
+-- The <Leader>L keys of LeetCode buffers, and the other <Leader> keys hidden there because they have no use or harm the
+-- plugin's layout. Both are set again on every entry into such a buffer, which picks up keys made since, and are undone
+-- when LeetCode is left, or when the buffer stops being a LeetCode buffer: nothing stays in other buffers.
 local buffers = require "user.leetcode.buffers"
 local hidden_keys = require "user.hidden_keys"
 
@@ -137,8 +133,8 @@ local KEYS = {
 }
 
 -- What is hidden after <Leader>, by kind of buffer: in a solution, whole groups and single keys; in the plugin's
--- other buffers, everything but a few groups, of which some keys go too. <Leader>d and F5-F11 stay for the
--- debugger, and <Leader>L, with this module's keys, is never hidden.
+-- other buffers, everything but a few groups, of which some keys go too. <Leader>d stays for the debugger, and
+-- <Leader>L, with this module's keys, is never hidden.
 local SOLUTION_HIDES = {
   groups = { g = true, p = true, T = true, W = true, S = true, b = true, j = true },
   keys = { X = true, q = true, fg = true, fp = true, rE = true, Ac = true, uA = true, tn = true },
@@ -259,15 +255,13 @@ function M.on_enter()
     pattern = vim.list_extend({ require("user.leetcode.plugin").filetype() }, buffers.own_filetypes()),
     callback = function(ev) decorate(ev.buf) end,
   })
-  -- (unloading clears a buffer's mappings, ours and the shadows: on :bdelete and :bunload too, which leave the buffer
-  -- valid, and for an unlisted buffer)
+  -- (unloading clears a buffer's mappings, on :bdelete and :bunload too, which leave the buffer valid)
   vim.api.nvim_create_autocmd("BufUnload", { group = augroup, callback = function(ev) records[ev.buf] = nil end })
   decorate_all()
 end
 
 --- leetcode.nvim's `question_enter` hook: a problem has just opened, or a language of it. Its solution was entered
---- before leetcode.nvim had registered the problem (lua/leetcode-ui/question.lua, handle_mount), so it was no
---- LeetCode buffer to the BufEnter handler then.
+--- before leetcode.nvim had registered the problem, so it was no LeetCode buffer to the BufEnter handler then.
 function M.on_problem_open()
   if augroup then decorate_all() end
 end

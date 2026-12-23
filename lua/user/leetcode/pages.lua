@@ -1,10 +1,7 @@
--- The current tab's problem on the website, opened in the default browser (vim.ui.open): its own page, or another
--- page of it. The addresses are built from the plugin's own link of the problem, so nothing is asked of LeetCode
--- and no sign-in is needed (:Leet open needs one, which is just when an expired session sends you to the website).
--- The forms of the pages other than the problem's are LeetCode's at the time of writing, unchecked. The link comes
--- from LeetCode's answers, so only a link of the form https://leetcode.<domain>/problems/<slug>/ reaches the
--- browser: anything else opens nothing. The same holds for a submission's and a solution's page, built from an
--- id of digits, and for a link of an article (open_link), which opens when it is an http or https address.
+-- The current tab's problem on the website, opened in the default browser. The addresses are built from the plugin's
+-- own link of the problem, so nothing is asked of LeetCode. The link comes from LeetCode's answers, so only one of the
+-- form https://leetcode.<domain>/problems/<slug>/ reaches the browser, a submission's or solution's page only from an
+-- id of digits, and a link of an article only as an http or https address: anything else opens nothing.
 local plugin = require "user.leetcode.plugin"
 local untrusted = require "user.leetcode.untrusted"
 
@@ -27,9 +24,9 @@ end
 -- The form of a problem's link on the LeetCode site leetcode.nvim is set up for.
 local function problem_link_pattern() return "^https://leetcode%." .. vim.pesc(plugin.domain()) .. "/problems/[%w%-]+/$" end
 
---- The address of the page `name` ("problem", "editorial", "solutions" or "submissions") of the problem whose page
---- is `link`, or nil when `link` is not of the form https://leetcode.<domain>/problems/<slug>/, the domain the one
---- leetcode.nvim is set up for (plugin.domain) and the slug letters, digits and "-". Raises for an unknown page.
+--- The address of the page `name` (a name of PAGES) of the problem whose page is `link`, or nil when `link` is not of
+--- the form https://leetcode.<domain>/problems/<slug>/ on the site leetcode.nvim is set up for. Raises for an unknown
+--- page.
 ---@param link string
 ---@param name string
 ---@return string?

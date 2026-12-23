@@ -1,14 +1,7 @@
--- The only place that touches leetcode.nvim's internals: for the sign-in from the browser
--- (lua/user/leetcode/init.lua) a :Leet subcommand, its cookie file, its check of a session with LeetCode, its menu
--- and its signed-in state; buttons on its menu's pages; how it starts (always in a tab of its own) and the guards
--- on its requests, on the problems they fetch and on its wait for a verdict; where its menu, buffers, tabs and problems are and how it names
--- solution files; its problem-list cache, opening a problem as its picker does, how its picker shows problems
--- (icons, colours), a hook before it closes its problems as it is left, a problem's console, which the testcase
--- panel replaces (lua/user/leetcode/panel/), and for the views of a problem (lua/user/leetcode/pane/) its
--- description's window, the solution's code section and its GraphQL requests. Each replaced function is checked as it is installed, and
--- has a test that fails when the plugin stops calling it. None of these is the plugin's API: after an update of
--- the plugin, run tests/run.sh with the tests of UPDATE_TESTS. Its modules are required only inside functions:
--- they capture the configuration when first required and fail before :Leet has started.
+-- The only place that touches leetcode.nvim's internals. None of them is the plugin's API: each replaced function is
+-- checked as it is installed, and has a test that fails when the plugin stops calling it; after an update of the
+-- plugin, run tests/run.sh with the tests of UPDATE_TESTS. Its modules are required only inside functions: they
+-- capture the configuration when first required and fail before :Leet has started.
 local errors = require "user.leetcode.errors"
 local json_file = require "user.json_file"
 
@@ -28,9 +21,7 @@ M.REQUEST_MAX_S = 30
 M.VERDICT_MAX_S = 60
 
 -- leetcode.nvim caches the cookie file by its modification time in whole seconds (lua/leetcode/cache/cookie.lua,
--- Cookie.get): a second store within the same second would leave the plugin sending the first cookie. Stores at
--- least this far apart fall in different seconds. Within one sign-in attempt that holds; a paste, or a cancel
--- and a quick new attempt, can still store within the same second (rare).
+-- Cookie.get): a second store within the same second would leave the plugin sending the first cookie.
 M.MIN_STORE_INTERVAL_MS = 1000
 
 -- The label of leetcode.nvim's own button for a pasted cookie, which messages point to.
@@ -129,15 +120,10 @@ local function languages()
   return langs
 end
 
---- The problem and language of the solution file leetcode.nvim names `name`, or nil for another name. The
---- inverse of lua/leetcode-ui/question.lua, Question:path: "<frontend id>.<slug>[.<alt>].<ext>", where the
---- extension and the alt name the language. Requires leetcode.nvim's language list: lazy.nvim loads the plugin,
---- without starting it, if :Leet has not.
---- A legacy name, "<id>.<slug>-<language>.<ext>", which leetcode.nvim still reads when such a file exists, has no
---- true inverse: it reads as the form above, with "-<language>" in the slug, and the language is the one without
---- an alt for that extension. Both can be wrong: "1.two-sum-python.py" (Python 2) gives the slug "two-sum-python"
---- and python3. For such a name the slug and `lang` are guesses, and a caller that acts on `lang` must treat them
---- as such.
+--- The problem and language of the solution file leetcode.nvim names `name`, "<frontend id>.<slug>[.<alt>].<ext>", or
+--- nil for another name. lazy.nvim loads the plugin for its language list, without starting it, if :Leet has not.
+--- A legacy name, "<id>.<slug>-<language>.<ext>", reads as that form: its slug and `lang` are guesses, and a caller
+--- that acts on `lang` must treat them as such.
 ---@param name string a file name, without its directory
 ---@return { id: string, slug: string, lang: string }?
 function M.parse_solution_name(name)
@@ -233,15 +219,12 @@ end
 --- only keeps a file that is no such cache from being read whole.
 M.PROBLEM_LIST_MAX_BYTES = 32 * 1024 * 1024
 
---- The problems of leetcode.nvim's problem-list cache, by title slug: the entries its picker opens problems from
---- (`title`, `paid_only`, `status` "ac", "notac" or "todo", `difficulty`, `frontend_id`, a string or a number,
---- `link`, ...). Read from the cache file only, never
---- asked of LeetCode: the plugin's own reader (lua/leetcode/cache/problemlist.lua, read) fetches the whole list
---- when the file is missing, old or another account's. Read again only when the file has changed. Returns nil
---- without a reason when there is no file, nil and why (naming the file) when it cannot be read (the plugin
---- writes it in place, so a read can meet half a file), is no regular file, is larger than
---- PROBLEM_LIST_MAX_BYTES or was written by another version of leetcode.nvim. Only once :Leet has started. The
---- tables are shared between calls: a caller must not change them.
+--- The problems of leetcode.nvim's problem-list cache, by title slug (is_list_entry has the fields; `status` is "ac",
+--- "notac" or "todo"). Read from the cache file only, never asked of LeetCode: the plugin's own reader fetches the
+--- whole list when the file is missing, old or another account's. Returns nil without a reason when there is no file,
+--- nil and why (naming the file) when it cannot be read, is no regular file, is larger than PROBLEM_LIST_MAX_BYTES or
+--- was written by another version of leetcode.nvim. Only once :Leet has started. The tables are shared between calls:
+--- a caller must not change them.
 ---@return { by_slug: table<string, table> }? list
 ---@return string? reason
 function M.problem_list()
@@ -355,11 +338,9 @@ local function as_set(list)
   return set
 end
 
--- Undoes what a mount of `slug` that failed partway left, `before` being how things were before it: each tab
--- made since that holds no problem the plugin registered (lua/leetcode-ui/question.lua, create_buffer opens it
--- with `$tabe` before the description is built), the buffers made since that it showed, unmodified, and the
--- solution files of `slug` made since (Question:path writes one) that no buffer holds. Then goes back to the
--- window that was current.
+-- Undoes what a mount of `slug` that failed partway left, `before` being how things were before it. Of what was made
+-- since, only this goes: tabs that hold no problem the plugin registered, the buffers they showed, unmodified, and
+-- the solution files of `slug` that no buffer holds. Then goes back to the window that was current.
 local function undo_partial_mount(slug, before)
   local registered = {}
   for _, tab in ipairs(question_tabs()) do
@@ -388,21 +369,15 @@ local function undo_partial_mount(slug, before)
   if vim.api.nvim_win_is_valid(before.win) then vim.api.nvim_set_current_win(before.win) end
 end
 
---- Opens the problem `slug` in leetcode.nvim as its picker does (description, console), with its solution in
---- `lang` (leetcode.nvim's name of a language, "python3"); or goes to it when it is open already, in any language
---- (in `lang` when it is open in that). The outcome:
+--- Opens the problem `slug` in leetcode.nvim as its picker does, with its solution in `lang` (leetcode.nvim's name of
+--- a language, "python3"); or goes to it when it is open already, in any language. The outcome:
 --- - "opened": it is open, and its solution's window is current;
---- - "refused" and why, when nothing was asked of LeetCode: not signed in, not in the problem-list cache (or that
----   cannot be read), Premium only, or a language leetcode.nvim does not have;
---- - "failed" and why, after its request to LeetCode: the request failed or was refused, or the answer names the
----   problem in a form that is not opened (leetcode.nvim or the guards have said so, with the guards' fixed
----   texts), or leetcode.nvim raised while opening the problem; whatever it had opened of the problem is closed
----   again, a solution file it made for it deleted, and the window that was current is current again;
---- - "picker": leetcode.nvim has no template in `lang` and asks for another language in its picker, which opens
----   the problem once answered.
+--- - "refused" and why, when nothing was asked of LeetCode;
+--- - "failed" and why, after its request to LeetCode: whatever it had opened of the problem is closed again, a
+---   solution file it made for it deleted, and the window that was current is current again;
+--- - "picker": leetcode.nvim has no template in `lang` and asks for another language, which opens the problem.
 --- A reason is one of M.REASONS, or names the language or the cache file: never an error's text, which can
---- quote the Cookie header. Blocks Neovim while LeetCode answers (the plugin fetches the problem synchronously).
---- Only while leetcode.nvim runs.
+--- quote the Cookie header. Blocks Neovim while LeetCode answers. Only while leetcode.nvim runs.
 ---@param slug string
 ---@param lang string
 ---@return "opened"|"refused"|"failed"|"picker" outcome
@@ -506,17 +481,9 @@ function M.difficulty_hl(difficulty)
 end
 
 ---------------------------------------------------------------------------------------- a problem's console
--- leetcode.nvim keeps a problem's testcases and results in its console, a float (lua/leetcode-ui/layout/console.lua).
--- install_console puts an object of ours in its place, through which the plugin's own commands, runner and
--- requests reach the testcase panel. All that the plugin does with a problem's console, which
--- tests/leetcode_panel.lua checks against the plugin's source:
---   q.console:toggle()                      :Leet console
---   q.console:run(submit)                   :Leet run and :Leet submit
---   q.console.testcase:content()            the testcases of a run, as its request is built
---   q.console.testcase:snapshot(id, res)    LeetCode took the request
---   q.console.result:clear()                the same
---   q.console.result:handle(item)           a verdict
---   q.console:unmount()                     the problem closes
+-- leetcode.nvim keeps a problem's testcases and results in its console, a float. install_console puts an object of
+-- ours in its place, through which the plugin's own commands, runner and requests reach the testcase panel. It
+-- answers every use the plugin makes of a console, which tests/leetcode_panel.lua checks against the plugin's source.
 
 ---@class user.leetcode.Problem a problem open in leetcode.nvim
 ---@field slug string its title slug
@@ -555,9 +522,8 @@ local function call_panel(handler, ...)
   if not ran then vim.notify(("LeetCode: the testcase panel failed: %s"):format(err), vim.log.levels.ERROR) end
 end
 
--- What leetcode.nvim's ResultPopup:handle did besides drawing (lua/leetcode-ui/popup/console/result.lua): a
--- submission's verdict marks the problem solved or tried in the problem list, and an accepted one updates the
--- streak.
+-- What leetcode.nvim's ResultPopup:handle did besides drawing (lua/leetcode-ui/popup/console/result.lua): the
+-- problem's status in the problem list, and the streak.
 local function record_submission(slug, item)
   if type(item._) ~= "table" then changed "a verdict has no notes of the plugin's (item._)" end
   if not item._.submission then return end
@@ -638,9 +604,9 @@ end
 
 --- Puts a console of ours in place of leetcode.nvim's for the problem `q` (leetcode.nvim's object, as its
 --- `question_enter` hook gets it), and returns true: `make` is called once with the problem and gives what the
---- console does. Returns false, without calling `make`, when the problem has such a console already (a language
---- of it opened: the plugin runs the hook again). Raises, with the problem's console untouched and `make` not
---- called, when the plugin's console is not what this file knows.
+--- console does. Returns false, without calling `make`, when the problem has such a console already (a language of it
+--- opened: the plugin runs the hook again). Raises, with nothing changed, when the plugin's console is not what this
+--- file knows.
 ---@param q table
 ---@param make fun(problem: user.leetcode.Problem): user.leetcode.ConsoleHandlers
 ---@return boolean installed
@@ -664,9 +630,8 @@ function M.install_console(q, make)
   end
   local problem = M.problem_of(q)
   wrap_interpreter()
-  -- The plugin's console made two buffers for each of its two popups as the problem opened, one for the text and
-  -- one for the border. Without autocommands: nui has one on each popup that unmounts the console's layout, which
-  -- makes two more popups and their buffers (nui.layout; lua/leetcode-ui/layout/console.lua, unmount).
+  -- The plugin's console made two buffers for each of its two popups as the problem opened. Without autocommands:
+  -- nui has one on each popup that unmounts the console's layout, which makes two more popups and their buffers.
   for _, popup in ipairs { old.testcase, old.result } do
     for _, part in ipairs { popup, type(popup.border) == "table" and popup.border or {} } do
       local buf = part.bufnr
@@ -722,11 +687,9 @@ end
 ---@return boolean
 function M.runner_busy() return runner().running end
 
---- Has leetcode.nvim run (`submit` false) or submit the code of `problem`, as its own console does
---- (lua/leetcode-ui/layout/console.lua, run): through its runner, which builds the request, shows the spinner and
---- refuses a second run. Returns false, the plugin having said why, when the solution lacks its code markers.
---- Otherwise true, and should the plugin then send nothing (it logs why), `on_not_sent` is called, on a later
---- turn of the loop.
+--- Has leetcode.nvim run (`submit` false) or submit the code of `problem`, through its runner, which refuses a second
+--- run. Returns false, the plugin having said why, when the solution lacks its code markers. Otherwise true, and
+--- should the plugin then send nothing (it logs why), `on_not_sent` is called, on a later turn of the loop.
 ---@param problem user.leetcode.Problem
 ---@param submit boolean
 ---@param on_not_sent fun()
@@ -754,9 +717,8 @@ function M.run(problem, submit, on_not_sent)
 end
 
 ---------------------------------------------------------------------------------- the description's window
--- A problem's description is a split at the left of its tab (lua/leetcode-ui/split/description.lua). The views
--- of lua/user/leetcode/pane/ are shown in its window, as the website shows Description, Editorial, Solutions
--- and Submissions in one pane: the plugin closes that window with the problem, whatever buffer it shows.
+-- The views of lua/user/leetcode/pane/ are shown in the window of the problem's description, a split at the left of its
+-- tab: the plugin closes that window with the problem, whatever buffer it shows.
 
 -- How the plugin sets the description's window up (Description:mount), for a view to look alike. Window options
 -- set for one buffer do not carry over to the next buffer shown in the window.
@@ -817,9 +779,8 @@ function M.description_shown(tabpage)
   return win ~= nil and vim.api.nvim_win_get_buf(win) == description_of(tabpage).bufnr
 end
 
--- Puts `buf` into the description's window `win`, which keeps its buffer otherwise (winfixbuf), as the plugin's
--- own helper does (lua/leetcode-ui/utils.lua, win_set_buf). With the window current: heirline's handlers act on
--- the current window, taking it for the buffer's.
+-- Puts `buf` into the description's window `win`, which keeps its buffer otherwise (winfixbuf). With the window
+-- current: heirline's handlers act on the current window, taking it for the buffer's.
 local function swap_into(win, buf)
   vim.api.nvim_set_option_value("winfixbuf", false, { win = win })
   vim.api.nvim_win_call(win, function() vim.api.nvim_win_set_buf(win, buf) end)
@@ -956,10 +917,8 @@ local start_directory -- Neovim's global directory then
 local standalone_off = false
 
 --- Makes every :Leet start leetcode.nvim in a tab of its own, whatever else is open. Without this the plugin
---- replaces the window's buffer when no other buffer is listed (the dashboard, an empty Neovim), `:Leet exit` then
---- runs `qa!`, and a single modified buffer is deleted with its edits (lua/leetcode.lua, should_skip). Notes the
---- tab :Leet was run from (`start_tab`) and the global directory. Once per Neovim, from lua/plugins/leetcode.lua:
---- later calls do nothing.
+--- replaces the window's buffer when no other buffer is listed, `:Leet exit` then runs `qa!`, and a single modified
+--- buffer is deleted with its edits (lua/leetcode.lua, should_skip). Once per Neovim: later calls do nothing.
 function M.never_standalone()
   if standalone_off then return end
   local leetcode = require "leetcode"
@@ -968,9 +927,8 @@ function M.never_standalone()
   end
   -- (the plugin calls it through its module table: lua/leetcode-plugins/non_standalone/leetcode.lua, start)
   leetcode.should_skip = function(on_vimenter)
-    -- A start on VimEnter is the plugin's `nvim leetcode.nvim`, which this config does not use. It comes only when
-    -- the plugin was loaded before VimEnter, as by `nvim +Leet` (or -c Leet): the plugin's setup adds its VimEnter
-    -- start, and that :Leet has started it already. A second start would mount a second menu.
+    -- The start on VimEnter that the plugin's setup adds comes when the plugin was loaded before it, as by
+    -- `nvim +Leet`: that :Leet has started it already, and a second start would mount a second menu.
     if on_vimenter then return true end
     -- (before the plugin's `tabe`: this is still the tab :Leet was run from)
     start_tab = vim.api.nvim_get_current_tabpage()
@@ -1040,13 +998,11 @@ local function noting_maybe_recorded(callback)
   end
 end
 
--- utils.curl with the guards. A request that fails before LeetCode answers reaches its caller as an error with
--- one of errors.lua's texts (without them plenary raises inside its libuv callback, the caller never hears, and
--- the runner stays busy until Neovim restarts); a raise as the request starts does too, without its message,
--- which quotes curl's arguments, the Cookie header among them. Runs, submissions and checks of their verdict get
--- a time limit. A submission is not retried, as a submission sent twice counts twice; nor is a request without a
--- callback (opening a problem): the plugin retries a server error five times while Neovim waits, up to a minute
--- frozen, where pressing again is cheaper.
+-- utils.curl with the guards. A request that fails before LeetCode answers reaches its caller as an error with one of
+-- errors.lua's texts: plenary would raise inside its libuv callback, and the runner stay busy until Neovim restarts.
+-- So does a raise as the request starts, without its message, which quotes the Cookie header among curl's arguments.
+-- A submission is not retried, as a submission sent twice counts twice; nor is a request without a callback
+-- (opening a problem), which the plugin retries five times while Neovim waits.
 local function guarded_curl(curl, judged, submit)
   return function(method, params)
     params = vim.tbl_extend("force", {}, params or {})
@@ -1066,9 +1022,8 @@ local function guarded_curl(curl, judged, submit)
       if not pcall(curl, method, params) then fail { code = errors.START_FAILED_CODE, msg = errors.START_FAILED } end
       return
     end
-    -- Without a retry, utils.curl returns what handle_res gave: an error, or the decoded answer (vim.NIL for a
-    -- JSON null), never nothing. (Its retry without a callback drops what the retry returned:
-    -- lua/leetcode/api/utils.lua, utils.curl.)
+    -- Without a retry, utils.curl returns what handle_res gave: an error, or the decoded answer (vim.NIL for a JSON
+    -- null). Its retry without a callback drops what the retry returned.
     params.retry = 0
     local failure
     params.on_error = function(err) failure = err.exit end
@@ -1099,19 +1054,15 @@ end
 M.UNSAFE_PROBLEM = "LeetCode's answer names the problem in a form that is not opened"
 
 -- Whether `text` has the form of a problem's number on the website ("1"): letters, digits, "-" and ".", but no
--- "..". leetcode.cn has numbers with other characters (spaces, Chinese), which this refuses: this config is used
--- with leetcode.com.
+-- "..". Numbers of leetcode.cn with other characters are refused.
 local function is_frontend_id(text)
   return type(text) == "string" and text:match "^[0-9A-Za-z%-%.]+$" ~= nil and not text:find("..", 1, true)
 end
 
 -- question.by_title_slug with the guard. leetcode.nvim builds a solution's file name from the answer's frontend_id
--- and title_slug, writes the template there and runs `$tabe <path>` unescaped (lua/leetcode-ui/question.lua,
--- Question:path and create_buffer): a slug holding "|" would run an Ex command, an id holding "../" write outside
--- the solutions directory. Every way of opening a problem (its pickers, random, the daily problem, open_problem)
--- fetches it here first, in Question:mount, which gives up on no answer as after a failed request (and then warns
--- "Question is for premium users only", as it does after one). So such an answer is told and dropped before
--- anything is written or opened.
+-- and title_slug, writes the template there and runs `$tabe <path>` unescaped (lua/leetcode-ui/question.lua): a slug
+-- holding "|" would run an Ex command, an id holding "../" write outside the solutions directory. Every way of
+-- opening a problem fetches it here first, so such an answer is dropped before anything is written or opened.
 local function guarded_question(by_title_slug)
   return function(...)
     local q = by_title_slug(...)
@@ -1121,17 +1072,14 @@ local function guarded_question(by_title_slug)
   end
 end
 
--- How long LeetCode is left alone between two checks of a verdict, in milliseconds: until it has started to
--- judge, and while it judges. (leetcode.nvim's own numbers for an account without Premium:
--- lua/leetcode/api/interpreter.lua, listener. Its spelling of `state` there gives every account the first.)
+-- How long LeetCode is left alone between two checks of a verdict, in milliseconds: until it has started to judge,
+-- and while it judges. (leetcode.nvim's own numbers for an account without Premium.)
 local CHECK_MS = { waiting = 450, judging = 900 }
 
--- interpreter.listener with an end. It asks LeetCode for the verdict of the run or submission `id` until there
--- is one, and tells `callback` as the plugin's does: a verdict; or nil and LeetCode's state; or nil, nil and an
--- error. The plugin's own asks without end while LeetCode names no verdict, and raises on a verdict it cannot
--- read (an accepted run without `compare_result`): both leave the runner busy, for every problem, until Neovim
--- restarts. Here both end as an error, which frees the runner (lua/leetcode/runner/init.lua, callback), and
--- nothing is asked after it.
+-- interpreter.listener with an end. The plugin's own asks without end while LeetCode names no verdict, and raises on
+-- a verdict it cannot read: both leave the runner busy, for every problem, until Neovim restarts. Here both end as an
+-- error, which frees the runner. `callback` is told what the plugin's tells it: a verdict; or nil and LeetCode's
+-- state; or nil, nil and an error.
 local function listener_with_end(interpreter, website)
   return function(id, callback)
     local give_up_at = vim.uv.hrtime() + M.VERDICT_MAX_S * 1e9
@@ -1187,11 +1135,10 @@ local function install_guards(website)
   guards_installed = true
 end
 
---- Guards leetcode.nvim's requests from its next start on: honest fixed texts for failed requests (errors.lua),
---- no runner left busy by a request that failed before LeetCode answered, a time limit on runs, submissions and
---- their checks, an end to the wait for a verdict, no retried submission and no request retried while Neovim
---- waits, and no problem opened whose answer names it in a form that could run a command or write elsewhere. Once per Neovim, from
---- lua/plugins/leetcode.lua: later calls do nothing.
+--- Guards leetcode.nvim's requests from its next start on: fixed texts for failed requests (errors.lua), a runner
+--- that no failed request leaves busy, a time limit on runs, submissions and the wait for their verdict, no retried
+--- submission, no request retried while Neovim waits, and no problem opened whose answer names it in a form that
+--- could run a command or write elsewhere. Once per Neovim: later calls do nothing.
 ---@param website user.leetcode.Website what the texts name for finishing on the website
 function M.guard_requests(website)
   vim.validate("website.copy", website.copy, "string")
@@ -1200,9 +1147,8 @@ function M.guard_requests(website)
   local config = require "leetcode.config"
   if type(config.setup) ~= "function" then changed "it no longer starts with leetcode.config.setup" end
   local setup = config.setup
-  -- Every start calls it through the module's table (lua/leetcode-plugins/non_standalone/leetcode.lua, start)
-  -- before the menu's first request; and the request modules cannot be required before it has run once
-  -- (lua/leetcode/cache/cookie.lua reads the cache directory as it is first required).
+  -- Every start calls it through the module's table before the menu's first request. The request modules cannot be
+  -- required before it has run once: lua/leetcode/cache/cookie.lua reads the cache directory as it is first required.
   config.setup = function(...)
     setup(...)
     install_guards(website)
@@ -1220,13 +1166,11 @@ M.ONLY_COM = "These views work with leetcode.com only."
 M.GRAPHQL_ERROR = "LeetCode answered with an error."
 M.UNEXPECTED_ANSWER = "LeetCode sent an answer of an unexpected shape."
 
---- Sends the GraphQL `query` with `variables` to LeetCode, as leetcode.nvim sends its own (its headers, the
---- session's cookie when there is one, the request guards), once: a server error is not asked again, where the
---- plugin would repeat the request five times at once. `on_done` is called once, on the main loop, with the
---- answer's `data`, or with nil and a fixed text that says why there is none. GraphQL reports an error with
---- status 200, in a list `errors` whose messages can quote the request: they are never shown. With `partial`
---- the data is given although the answer has errors too (LeetCode sends what it could resolve). Sends nothing
---- for another site than leetcode.com, whose schema alone the queries were checked against.
+--- Sends the GraphQL `query` with `variables` to LeetCode, as leetcode.nvim sends its own (with the request guards),
+--- once: a server error is not asked again. `on_done` is called once, on the main loop, with the answer's `data`, or
+--- with nil and a fixed text that says why there is none: the messages of GraphQL's own errors can quote the request
+--- and are never shown. With `partial` the data is given although the answer has errors too. Sends nothing for
+--- another site than leetcode.com, whose schema alone the queries were checked against.
 ---@param query string
 ---@param variables table
 ---@param on_done fun(data: table?, reason: string?)
@@ -1268,10 +1212,9 @@ local function page_buttons(page)
   changed(("its %s page has no button list"):format(page))
 end
 
---- Puts a button at `index` among the buttons of the menu's page `page` ("signin", "menu", ...: the name of its
---- module in lua/leetcode-ui/group/page/) and redraws the menu. The first button is the cursor's first stop, and
---- what <CR> presses there. Once per Neovim for a page and key: later calls do nothing. Raises when another
---- button there has `spec.key`, or `index` is outside the list.
+--- Puts a button at `index` among the buttons of the menu's page `page` ("signin", "menu", ...) and redraws the menu.
+--- The first button is the cursor's first stop, and what <CR> presses there. Once per Neovim for a page and key:
+--- later calls do nothing. Raises when another button there has `spec.key`, or `index` is outside the list.
 ---@param page string
 ---@param index integer
 ---@param spec { text: string, icon: string, key: string, on_press: fun() }

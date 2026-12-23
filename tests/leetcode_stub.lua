@@ -1,8 +1,6 @@
--- What the LeetCode tests (tests/leetcode*.lua) share: the refusal to run outside tests/run.sh, the fixture
--- secrets and the check that none reached a text, and LeetCode itself as a stand-in behind plenary.curl, so that
--- no request leaves Neovim. A test loads it by a path relative to itself, once:
---   local stub = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/leetcode_stub.lua")
--- It is a helper, not a test: tests/run.sh does not run it.
+-- What the LeetCode tests (tests/leetcode*.lua) share: the refusal to run outside tests/run.sh, the fixture secrets
+-- and the check that none reached a text, and LeetCode itself as a stand-in behind plenary.curl, so that no request
+-- leaves Neovim. It is a helper, not a test: tests/run.sh does not run it.
 local M = {}
 
 local uv = vim.uv

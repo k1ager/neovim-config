@@ -1,25 +1,13 @@
--- LeetCode inside Neovim. Loaded only by :Leet (not by `nvim leetcode.nvim`), leave with :Leet exit.
--- Its sign-in page has a button "Sign in (By Browser)" (b), and :Leet cookie browser does the same: either takes
--- the LeetCode session from LibreWolf's or Firefox's cookies, opening the login page when there is none
--- (lua/user/leetcode/). Nothing reads the browser unless asked. At each :Leet the plugin's cookie file is made
--- 0600. Python 3 is the language of new solutions, without an import block (the language tools learn LeetCode's
--- predefined names otherwise), a reopened accepted problem keeps your code, the description reads like the
--- website's, nothing is saved in AstroNvim's sessions while LeetCode runs, and :Leet exit returns to the tab :Leet
--- was run from, or to the dashboard, instead of quitting Neovim. In LeetCode's buffers <Leader>L holds its
--- actions and the keys of no use there are hidden; a solution is saved as its window closes. A failed request
--- gets an honest text that holds nothing LeetCode sent, never leaves the runner busy, and a submission is never
--- sent twice. The menu's "Last Session" (l) reopens the problems that were open when LeetCode or Neovim was last
--- left. In a LeetCode tab \ shows the Problems view in neo-tree (lua/user/leetcode/tree/), which closes with its
--- tab's problem or menu. A problem has its testcases and results in a panel under the code
--- (lua/user/leetcode/panel/), and its editorial, the community's solutions and your submissions where its
--- description is (lua/user/leetcode/pane/). The hooks below use parts of the plugin that are not its API: before
--- keeping an update of the plugin, run tests/run.sh with the tests lua/user/leetcode/plugin.lua names
--- (UPDATE_TESTS).
+-- LeetCode inside Neovim (kawre/leetcode.nvim), loaded only by :Leet and left with :Leet exit. Sets up Python 3
+-- solutions without an import block, the look of the description, the guards on the plugin's requests, and PARTS: the
+-- sign-in from the browser's cookies, the <Leader>L keys, the testcase panel under the code, runs and debugging on
+-- this machine, the editorial, solutions and submissions in the description's window, a working directory that only
+-- LeetCode's tabs have, solutions saved as they close, the last session, and the Problems view.
+-- The hooks use parts of the plugin that are not its API: before keeping an update of the plugin, run tests/run.sh
+-- with the tests lua/user/leetcode/plugin.lua names (UPDATE_TESTS).
 
--- The config's parts that follow LeetCode, each a module with on_enter (after :Leet has started) and on_leave
--- (at :Leet exit, after the plugin has closed the problems). Leaving runs them in reverse. A new feature adds its
--- module here. (last_session takes its record before any of them leaves, in a hook before the plugin closes the
--- problems: its place among them does not matter.)
+-- The config's parts that follow LeetCode, each a module with on_enter (after :Leet has started) and on_leave (at
+-- :Leet exit, after the plugin has closed the problems). Leaving runs them in reverse.
 local PARTS = {
   -- (first, so that it leaves last: after exit.lua has gone to the tab to stay in)
   "user.leetcode.directory",
@@ -45,9 +33,8 @@ local function each(event, names)
   end, names)
 end
 
--- A problem has opened, or a language of it: its tab gets its directory, and it gets its testcase panel (before the
--- keys: they are then set in the panel's buffers too) and its keys. None failing costs the others; the plugin logs
--- what is raised.
+-- A problem has opened, or a language of it. The panel comes before the keys, which are then set in its buffers too.
+-- None failing costs the others; the plugin logs what is raised.
 local function on_problem_open(q)
   local failures = {}
   for _, step in ipairs {
@@ -62,9 +49,8 @@ local function on_problem_open(q)
 end
 
 -- The description and the plugin's other text, closer to the website: body text in the window's own colour (the
--- plugin's default is Conceal's grey), superscripts too, and "Example 1:", "Constraints:", "Input:" and
--- "Follow-up:" bold instead of coloured. Static values, so the plugin's own ColorScheme handler keeps them right;
--- bold and italic text get Normal's colour from the plugin.
+-- plugin's default is Conceal's grey), and labels bold instead of coloured. Static values, so the plugin's own
+-- ColorScheme handler keeps them right; bold and italic text get Normal's colour from the plugin.
 local THEME = {
   normal = {},
   su = {},
@@ -111,9 +97,8 @@ return {
     end,
     config = function(_, opts)
       local plugin = require "user.leetcode.plugin"
-      -- honest errors, no runner left busy, no submission sent twice; the texts name the keys for finishing a
-      -- submission on the website. First: should a later step raise (after an update of the plugin), :Leet may
-      -- still run, and must not run unguarded.
+      -- First: should a later step raise (after an update of the plugin), :Leet may still run, and must not run
+      -- unguarded. The texts of failed requests name the keys for finishing on the website.
       local keys = require "user.leetcode.keys"
       plugin.guard_requests { copy = keys.lhs "yank", open = keys.lhs "open" }
       require("leetcode").setup(opts)
@@ -128,13 +113,10 @@ return {
       -- (for a start of leetcode.nvim that fails before its enter hooks: the guard is not on then, and the solutions
       -- directory stays the global one)
       table.insert(opts.sessions.ignore.dirs, require("user.leetcode.buffers").home())
-      -- The Problems view and the debugger's windows go with their tab's problem or menu
-      -- (lua/user/leetcode/localrun/anchor.lua says how). Made here, at startup, not as LeetCode starts: neo-tree
-      -- makes its own WinClosed handler when it loads, and this one must run before it (autocommands run in the
-      -- order they were made), or neo-tree would already have scheduled its close of the last window, which then
-      -- closes whatever window is current (after :AstroReload, which makes them again, the view refuses to open).
-      -- Outside LeetCode each returns after one check, loading nothing. (No `return` in the callbacks: a true
-      -- result would delete the autocommand.)
+      -- The Problems view and the debugger's windows go with their tab's problem or menu. Made here, at startup:
+      -- neo-tree makes its own WinClosed handler when it loads, and this one must run before it (autocommands run in
+      -- the order they were made), or neo-tree closes whatever window is current. Outside LeetCode each loads
+      -- nothing. (No `return` in the callbacks: a true result would delete the autocommand.)
       opts.autocmds[require("user.leetcode.localrun.anchor").AUGROUP] = {
         {
           event = "WinClosed",

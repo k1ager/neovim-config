@@ -1,37 +1,8 @@
--- LeetCode inside the whole configuration: the sign-in from the browser's cookies (lua/user/leetcode/,
--- lua/plugins/leetcode.lua), the guards on leetcode.nvim's requests (plugin.guard_requests, errors.lua) and the
--- dashboard's entry for :Leet (lua/plugins/snacks.lua).
---   tests/run.sh leetcode
--- prints "ok: N checks", or what failed and exits with 1. It needs the sqlite3 program. Run it after changing
--- those files, after an update of sqlite3, and before you keep an update of leetcode.nvim in lazy-lock.json:
--- lua/user/leetcode/plugin.lua uses parts of the plugin that are not its API.
--- What it covers, by section: the reader (a private copy of a cookie database that a running browser holds
--- locked, with the newest rows only in its write-ahead log; profiles; schema; sqlite3's failures; cleanup), the
--- choice of a session (pure), the plugin's parts (the button, :Leet cookie browser, the cookie file and its
--- mode, the check with LeetCode, the menu), the flow (every answer the user can get), the requests (W1 the text of
--- every refusal, S1 found quickly, W2 the guards still hold after :Leet exit and :Leet, W3 a submission is sent once,
--- W4 a request that fails before an answer reaches its caller, S8 no retry while Neovim waits, W5 in verify, W6
--- the guards are installed once, S5 before anything else in the plugin's config), and the dashboard entry. That
--- the first :Leet installs them is tests/leetcode_exit.lua's check: here an earlier :Leet has.
--- Left to check by hand: with the network off, :Leet run says "Could not reach LeetCode", and with it back the
--- next run goes out (no "Runner is busy").
--- Nothing here reaches the network, starts a browser or reads a real profile: LeetCode is a stand-in for
--- plenary.curl (tests/leetcode_stub.lua), the browser a stand-in for vim.ui.open, and the profiles are fixtures in
--- a home of their own.
--- Left to check by hand, with the real LibreWolf:
--- - H1. Signed in to LeetCode in a normal tab: :Leet, then b. Signed in within about a second; the message names
---   your account and the profile. `stat -c %a ~/.cache/nvim/leetcode/cookie` prints 600. Run a problem.
--- - H2. Afterwards, `ls "$XDG_RUNTIME_DIR" | grep nvim-leetcode` and `find /tmp/nvim.$USER -name 'cookies.sqlite*'`
---   find nothing.
--- - H3. Sign out in both Neovim and LibreWolf, then press b. The login page opens; time how long after logging
---   in Neovim signs in.
--- - H4-H5. Log in only in a container tab: the container message. Only in a private window: the timeout message.
--- - H6-H7. b twice prints "Stopped". :Leet exit while waiting brings no further messages.
--- - H8. With LibreWolf closed, b starts it on the login page.
--- - H9. s (paste) still signs in.
--- - Signed in, with the session expired in Neovim but renewed in LibreWolf: :Leet cookie browser takes the new
---   one and the menu comes back; with LeetCode signed out in LibreWolf as well, it shows the sign-in page and
---   opens the login page.
+-- LeetCode inside the whole configuration: the sign-in from the browser's cookies (lua/user/leetcode/init.lua), the
+-- guards on leetcode.nvim's requests (plugin.guard_requests, errors.lua) and the dashboard's entry for :Leet.
+--   bash tests/run.sh leetcode
+-- Needs the sqlite3 program. Run it after changing those files, after an update of sqlite3, and before keeping an
+-- update of leetcode.nvim in lazy-lock.json: lua/user/leetcode/plugin.lua uses parts of it that are not its API.
 
 local here = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))
 local harness = dofile(here .. "/harness.lua")
@@ -476,10 +447,8 @@ local run, err = xpcall(function()
   ok("session.login_url", session.login_url "com" == "https://leetcode.com/accounts/login/")
 
   ----------------------------------------------------------------------------------------------- plugin
-  -- LeetCode: every request leetcode.nvim makes goes through plenary.curl's table, and none leaves Neovim. What
-  -- the check of a session gets is `lc.says.auth`: a named answer, "silent" (never an answer), "held" (an answer
-  -- the test gives later, through `lc.release`) or "raise" (plenary's error on a failed start, which quotes the
-  -- Cookie header).
+  -- What the check of a session gets is `lc.says.auth`: a named answer, or one of the stand-in's ways of not answering
+  -- ("silent", "held", "raise").
   local lc = stub.install()
   local function auth_requests() return lc.of "auth" end
 

@@ -2,9 +2,8 @@
 # Runs the tests of the configuration tree this file is in, and prints the result of each.
 #   tests/run.sh [name ...]    the tests named (ai_sandbox, git_keys, ...), or all of them
 # Exits with 1 when a test failed, and with 2 when it could not run them.
-# A test inside the whole configuration gets state, cache and data directories of its own. Its data directory
-# has links to the plugins, tools and parsers of yours, so what a plugin installs or a language server logs
-# beside its own program still lands in yours.
+# A test inside the whole configuration gets state, cache and data directories of its own, the last with links to your
+# plugins, tools and parsers: what one of those installs or logs beside its own program still lands in yours.
 set -u
 
 # Tests of single modules, in a Neovim that loads no configuration.
@@ -15,8 +14,7 @@ config_tests=(ai_sandbox_chat autopairs comment_keys dap_view git_commit git_key
 helpers=(harness leetcode_stub)
 seconds_per_test=300
 
-# What the configuration loads from the user's data directory: lazy.nvim's plugins, Mason's tools, the
-# Treesitter parsers and the list of remote plugins. The rest of it (sessions, picker histories, logs) is
+# What the configuration loads from the user's data directory. The rest of it (sessions, picker histories, logs) is
 # written, and a test writes its own.
 user_data="${XDG_DATA_HOME:-$HOME/.local/share}/nvim"
 loaded_from_user_data=(lazy mason site rplugin.vim)
@@ -90,9 +88,8 @@ for name in "${names[@]}"; do
     run "$name" nvim --clean -i NONE -l "tests/$name.lua"
   else
     make_directories "$name" || die "cannot make the directories of $name in $scratch"
-    # The first command is for a test that cannot be loaded and so never calls it itself. The last one makes
-    # such a test fail: a test that reports ends Neovim itself, and the error that ends a `luafile` early is
-    # only printed.
+    # The first command is for a test that cannot be loaded and so never calls it itself. The last one makes such a
+    # test fail: the error that ends a `luafile` early is only printed.
     run "$name" env XDG_CONFIG_HOME="$(dirname "$repo")" XDG_DATA_HOME="$scratch/$name/data" \
       XDG_STATE_HOME="$scratch/$name/state" XDG_CACHE_HOME="$scratch/$name/cache" \
       nvim --headless -i NONE \
