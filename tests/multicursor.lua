@@ -1,29 +1,14 @@
--- The keys for Neovim's own multiple cursors inside the whole configuration (lua/plugins/multicursor.lua):
--- <M-j>/<M-k> add a cursor below/above, and <Esc> takes them away.
+-- The keys for Neovim's multiple cursors inside the whole configuration (lua/plugins/multicursor.lua):
+-- <M-j>/<M-k> add a cursor below/above, from Visual mode after one on every line of the selection, and <Esc>
+-- takes them away.
 --   tests/run.sh multicursor
--- prints "ok: N checks", or what failed and exits with 1. A Neovim before 0.13 has no multiple cursors: there
--- the test only checks that the keys are left alone. To check the cursors, put a newer Neovim first in PATH:
---   PATH=/path/to/its/bin:$PATH tests/run.sh multicursor
--- Run it after changing that file and after a Neovim update: the cursors are new in Neovim, and what a mapping
--- may do to them has changed several times.
+-- prints "ok: N checks", or what failed and exits with 1.
 -- The keys are typed into a second Neovim (`nvim_input`): Neovim repeats a command at the other cursors when it
 -- waits for a key, which it never does for keys that are fed in.
 
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 harness.whole_config()
 local ok = harness.ok
-
-local KEYS = { "<M-j>", "<M-k>", "<Esc>" }
-
-local function without_cursors()
-  for _, key in ipairs(KEYS) do
-    ok(
-      key .. " is unmapped in a Neovim without multiple cursors",
-      vim.fn.maparg(key, "n") == "",
-      vim.fn.maparg(key, "n")
-    )
-  end
-end
 
 local function with_cursors()
   local child = vim.fn.jobstart({ vim.v.progpath, "--embed", "--headless", "-i", "NONE" }, { rpc = true })
@@ -42,6 +27,7 @@ local function with_cursors()
         local text, lnum, col = ...
         vim.api.nvim_buf_clear_namespace(0, vim.api.nvim_create_namespace "nvim.multicursor", 0, -1)
         vim.cmd "enew!"
+        vim.bo.follow = false
         vim.api.nvim_buf_set_lines(0, 0, -1, false, text)
         vim.api.nvim_win_set_cursor(0, { lnum, col })
       ]],
@@ -113,6 +99,22 @@ local function with_cursors()
     press "<Esc>"
     is("<Esc> without cursors changes nothing", cursors() .. " " .. lines(), "6:0 " .. joined)
 
+    start(text, 1, 4)
+    press "<C-v>j<M-j>"
+    is("from a selection: a cursor on each of its lines, and one below", cursors(), "3:1 1:4 2:4")
+    press "0"
+    is("which a motion moves as well", cursors(), "3:0 1:0 2:0")
+    press "<Esc>"
+    is("and <Esc> takes away", cursors(), "3:0")
+
+    start(text, 5, 6)
+    press "Vk2<M-k>"
+    is("<M-k> adds above the selection, a count that many", cursors(), "2:0 3:0 4:0 5:0")
+    press "<Esc>"
+    press "gQ"
+    is("gQ brings back the cursors <Esc> took away", cursors(), "2:0 3:0 4:0 5:0")
+    press "<Esc>"
+
     ok("nothing reported an error", lua [[return vim.v.errmsg]] == "", lua [[return vim.v.errmsg]])
   end, debug.traceback)
 
@@ -120,8 +122,4 @@ local function with_cursors()
   return run, err
 end
 
-if vim.fn.exists "&follow" == 0 then
-  harness.finish(xpcall(without_cursors, debug.traceback))
-else
-  harness.finish(with_cursors())
-end
+harness.finish(with_cursors())
