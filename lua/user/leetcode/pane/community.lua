@@ -1,7 +1,5 @@
--- The Solutions view (<Leader>Lw): the solutions other people posted for the problem, most voted first and in
--- the solution's language unless s and a say otherwise, and under each its article. LeetCode is asked for a
--- page of the list when the view is first opened in a tab, on s, a, R and "Load more", and for a solution when
--- it is first opened.
+-- The Solutions view (<Leader>Lw): the solutions other people posted for the problem, and under each its article.
+-- LeetCode is asked only on a key, for a page of the list or for a solution that is opened the first time.
 local article = require "user.leetcode.pane.article"
 local languages = require "user.leetcode.pane.languages"
 local layout = require "user.leetcode.pane.layout"

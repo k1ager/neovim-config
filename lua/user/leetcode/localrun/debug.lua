@@ -1,8 +1,7 @@
 -- <Leader>LX: debugs one testcase of a problem's Python 3 solution, with nvim-dap and debugpy. The program is the
--- driver of local runs, told by a request file which case to run; it is no code of the user's to the debugger, so
--- stepping stays in the solution and an exception stops at the solution's line. What the case gave is printed in the
--- REPL tab as the program ends. F5 in a solution offers the same configurations (register).
--- lua/plugins/dap.lua requires this file whenever the debugger loads: it requires its parts inside functions.
+-- driver of local runs, which is no code of the user's to the debugger, so stepping stays in the solution and an
+-- exception stops at the solution's line. lua/plugins/dap.lua requires this file whenever the debugger loads: it
+-- requires its parts inside functions.
 local M = {}
 
 --- The configurations' type: an adapter of its own, whose defaults are for these sessions alone.
@@ -112,9 +111,9 @@ local function complete(config)
 end
 
 -- The adapter: nvim-dap-python's, once the request is written. nvim-dap calls this at every launch, a restart's too,
--- which so debugs the solution as it is then. The adapter starts in the requests' directory: Python looks for the
--- debugger's own modules in the directory it starts in first, which would be the current tab's, any project's. The
--- solution inherits its stack.
+-- which so debugs the solution as it is then. It starts in the requests' directory: Python looks for the debugger's own
+-- modules in the directory it starts in first, which would be the current tab's, any project's. The solution inherits
+-- its stack.
 local function adapter(on_adapter, config)
   local python = require("dap").adapters.python
   if type(python) ~= "function" then
@@ -135,7 +134,7 @@ end
 function M.register(dap)
   dap.adapters[M.TYPE] = adapter
   -- An exception that leaves the solution stops the session, though the driver catches it. Set as the default debugpy
-  -- names in its capabilities: nvim-dap-view sends the defaults named there again, over dap.defaults.
+  -- announces: nvim-dap-view sends the announced defaults again, over dap.defaults.
   dap.listeners.before.initialize["user.leetcode"] = function(session, _, capabilities)
     if session.config.type ~= M.TYPE then return end
     for _, filter in ipairs(capabilities and capabilities.exceptionBreakpointFilters or {}) do

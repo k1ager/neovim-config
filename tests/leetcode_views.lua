@@ -1,16 +1,8 @@
--- The LeetCode views inside the whole configuration (lua/user/leetcode/pane/, and what they use of
--- lua/user/leetcode/plugin.lua): the requests of our own, the views in the description's window with its look
--- and back, the editorial with its code blocks and links, the submissions with their pages, loading one into
--- the solution, the diff and the failing input, the community's solutions, and what closing leaves.
---   tests/run.sh leetcode_views
--- prints "ok: N checks", or what failed and exits with 1. Run it after changing those files, and before you keep
--- an update of leetcode.nvim in lazy-lock.json.
--- Nothing here reaches the network: LeetCode is the stand-in of tests/leetcode_stub.lua, whose answers are built
--- from what LeetCode's schema says of them, not recorded from LeetCode.
--- Left to check by hand, signed in: each view beside the website's page (an editorial with code blocks and
--- formulas, a locked one, a solution written as one line of escapes); that the queries are still LeetCode's
--- (a view that says "LeetCode's API has changed" names the one that is not); the language filter of the
--- solutions in Go and C; p, d and the failing input of a real submission.
+-- The LeetCode views inside the whole configuration: lua/user/leetcode/pane/, and what they use of
+-- lua/user/leetcode/plugin.lua.
+--   bash tests/run.sh leetcode_views
+-- Run it after changing those files, and before keeping an update of leetcode.nvim in lazy-lock.json: plugin.lua uses
+-- parts of it that are not its API.
 
 local here = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))
 local harness = dofile(here .. "/harness.lua")

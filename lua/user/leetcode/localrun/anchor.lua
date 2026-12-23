@@ -1,9 +1,7 @@
--- A LeetCode tab's "anchor" is the window that makes it one: a problem's solution window, or the menu's. Windows that
--- are not leetcode.nvim's can stand beside it, neo-tree's (lua/user/leetcode/tree/) and the debugger's (debug.lua),
--- and they never outlive it: a tab with only such windows left is no use, and neo-tree's close_if_last_window (on in
--- AstroNvim), which looks only at the current tab when a window closes, then quits (q!) whatever window is current, or
--- splits a modified buffer into that tab. With neo-tree's windows gone first it never acts on a LeetCode tab:
--- on_win_closed (made at startup, so before neo-tree's handler) and before_closing see to that.
+-- A LeetCode tab's "anchor" is the window that makes it one: a problem's solution window, or the menu's. The windows
+-- beside it that are not leetcode.nvim's, neo-tree's and the debugger's, never outlive it: neo-tree's
+-- close_if_last_window looks only at the current tab when a window closes, and then quits whatever window is current.
+-- on_win_closed (made at startup, so before neo-tree's handler) and before_closing close them first.
 -- Required at startup: it requires the owners of those windows only inside functions, and outside LeetCode it loads
 -- nothing.
 local plugin = require "user.leetcode.plugin"
@@ -37,9 +35,9 @@ local function close_extras(tab)
   debugger().close(tab)
 end
 
---- Whether the cleanup's WinClosed autocommand runs before neo-tree's, as the Problems view needs, or neo-tree has
---- none. Neovim runs an event's autocommands in the order they were made, and lists them in that order; AstroNvim
---- makes the cleanup's again on :AstroReload, after neo-tree's.
+--- Whether the cleanup's WinClosed autocommand runs before neo-tree's, or neo-tree has none: Neovim runs an event's
+--- autocommands in the order they were made, and lists them in that order. (AstroNvim makes the cleanup's again on
+--- :AstroReload, after neo-tree's.)
 ---@return boolean
 function M.cleanup_runs_first()
   local mine, theirs

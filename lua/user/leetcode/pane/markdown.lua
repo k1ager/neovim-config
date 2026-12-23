@@ -1,11 +1,7 @@
--- LeetCode's articles (an editorial, a community solution) made into Markdown fit to show: `render` takes the
--- text LeetCode sent and gives the lines of a buffer that Neovim's Markdown tree-sitter highlights, with what the
--- buffer cannot say in Markdown beside them (the code blocks, the rules). It does what tree-sitter cannot: a body
--- sent as one line of escapes, LeetCode's embedded code blocks and videos, a block of code in several languages
--- shown in one, HTML, entities, images, and simple formulas. The text is untrusted, written by any LeetCode
--- user: no link survives but to http and https, a code block's language is one of languages.lua's or none, and
--- control and invisible characters are removed or spelled out. Nothing is fetched and nothing is run. Pure Lua:
--- it loads in a Neovim without the configuration (tests/leetcode_reader.lua).
+-- LeetCode's articles (an editorial, a community solution) made into Markdown fit to show. The text is untrusted,
+-- written by any LeetCode user: no link survives but to http and https, a code block's language is one of
+-- languages.lua's or none, control and invisible characters are removed or spelled out, and nothing is fetched or run.
+-- Pure Lua: it loads in a Neovim without the configuration.
 local languages = require "user.leetcode.pane.languages"
 local queries = require "user.leetcode.queries"
 local untrusted = require "user.leetcode.untrusted"
@@ -101,9 +97,8 @@ local function destination(url)
   return (url:gsub("[()<>]", function(char) return ("%%%02X"):format(char:byte()) end))
 end
 
--- The web address a link's target `target` (as written between the parentheses, a title after it or not) leads
--- to, as a destination: one of LeetCode's own paths made whole, an http or https address as it is; nil for any
--- other (javascript:, file:, data:, a relative path).
+-- The web address a link's target `target` (as written between the parentheses, a title after it or not) leads to, as a
+-- destination: one of LeetCode's own paths made whole, or an http or https address as it is; nil for any other.
 local function resolved(target)
   local url = vim.trim(target):match "^<?([^%s>]*)"
   if url:match "^/[^/]" or url == "/" then url = SITE .. url end
@@ -438,9 +433,8 @@ local function target_end(text, from)
   end
 end
 
--- `text` with the target of every link and image checked: a link keeps a target that leads to http or https
--- (one of LeetCode's own paths made whole) and loses any other, its text staying; an image becomes a link to
--- it, or a line that says where it is.
+-- `text` with the target of every link and image checked: a link keeps a target that leads to http or https and loses
+-- any other, its text staying; an image becomes a link to it, or a line that says where it is.
 local function with_safe_links(text)
   local out, at = {}, 1
   while true do
@@ -525,9 +519,8 @@ end
 
 ------------------------------------------------------------------------------------------------- the code
 
--- `text` cut into its fenced code blocks ({ code = lines, info = <what follows the opening fence> }) and the
--- prose between them ({ prose = text }), by CommonMark's fences: up to three spaces, three or more backticks or
--- tildes, closed by as many or more; one that is not closed runs to the end.
+-- `text` cut into its fenced code blocks ({ code = lines, info = <what follows the opening fence> }) and the prose
+-- between them ({ prose = text }), by CommonMark's fences; one that is not closed runs to the end.
 local function segments_of(text)
   local segments, pending, fence = {}, {}, nil
   local function end_prose()

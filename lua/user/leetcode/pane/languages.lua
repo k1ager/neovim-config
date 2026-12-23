@@ -1,7 +1,6 @@
--- The programming languages of LeetCode's articles and submissions: its slug of each, the name it shows, the
--- other names a code block's label gives it, and the tree-sitter language that colours it. The one list a code
--- block's language is looked up in: a label that LeetCode or the author of a solution sent never names a parser
--- by itself. Pure Lua.
+-- The programming languages of LeetCode's articles and submissions, and the tree-sitter language that colours each. The
+-- one list a code block's language is looked up in: a label that LeetCode or the author of a solution sent never names
+-- a parser by itself. Pure Lua.
 local M = {}
 
 ---@class user.leetcode.Language

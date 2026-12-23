@@ -1,7 +1,6 @@
 -- The panel's buffers: one per testcase, edited as any text, with each line's label and what is wrong with it drawn
--- beside it; the raw form of all cases; and the read-only result. The marks are drawn from the lines' numbers
--- after every change of the text, whatever made it (typing, undo, a paste, this configuration): extmarks placed
--- once drift under `dd` and undo, and two labels end up on one line.
+-- beside it; the raw form of all cases; and the read-only result. The marks are drawn from the lines' numbers after
+-- every change of the text: extmarks placed once drift under `dd` and undo.
 local render = require "user.leetcode.panel.render"
 
 local M = {}

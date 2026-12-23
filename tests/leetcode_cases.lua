@@ -1,10 +1,7 @@
--- The parts of the LeetCode testcase panel that need neither leetcode.nvim nor the configuration: the shape and
--- rules of testcases (lua/user/leetcode/panel/cases.lua), LeetCode's answers made into what the Test Result tab
--- shows (panel/result.lua), how that is drawn and the winbar (panel/render.lua), and the handling of text LeetCode
--- sent (lua/user/leetcode/untrusted.lua).
---   tests/run.sh leetcode_cases
--- prints "ok: N checks", or what failed and exits with 1. Run it after changing those files. The answers here are
--- built from leetcode.nvim's description of them (lua/leetcode/api/types.lua), not recorded from LeetCode.
+-- The parts of the LeetCode testcase panel that need neither leetcode.nvim nor the configuration
+-- (lua/user/leetcode/panel/{cases,result,render}.lua), and the handling of text LeetCode sent (untrusted.lua).
+--   bash tests/run.sh leetcode_cases
+-- Run it after changing those files.
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 local ok = harness.ok
 

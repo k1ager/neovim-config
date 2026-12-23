@@ -1,13 +1,8 @@
--- <Leader>Lx inside the whole configuration (lua/user/leetcode/localrun/init.lua and collect.lua, and what the
--- testcase panel does for them): a run with the real python3, what it shows in the Test Result tab, where the
--- expected outputs come from, going to an error's line, what is refused, everything that ends a run early, and what
--- is left behind.
---   tests/run.sh leetcode_localrun
--- prints "ok: N checks", or what failed and exits with 1. Run it after changing those files, and before you keep an
--- update of leetcode.nvim in lazy-lock.json. Nothing here reaches the network: LeetCode is the stand-in of
--- tests/leetcode_stub.lua.
--- Left to check by hand, signed in: a local run beside the website's for a problem with a list, one with a tree and a
--- class; the examples of a description as LeetCode sends it today.
+-- <Leader>Lx inside the whole configuration, with the real python3: lua/user/leetcode/localrun/{init,collect}.lua, and
+-- what the testcase panel does for them.
+--   bash tests/run.sh leetcode_localrun
+-- Run it after changing those files, and before keeping an update of leetcode.nvim in lazy-lock.json: plugin.lua uses
+-- parts of it that are not its API.
 
 local here = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))
 local harness = dofile(here .. "/harness.lua")

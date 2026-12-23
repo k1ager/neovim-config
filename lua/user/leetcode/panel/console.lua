@@ -1,11 +1,7 @@
--- One problem's testcase panel: a window under the solution with a Testcase tab (the cases, each a buffer of its
--- own, or their raw form in one buffer) and a Test Result tab; what its keys do; and what it does as the
--- problem's console for leetcode.nvim (lua/user/leetcode/plugin.lua, install_console): Run sends the cases as they
--- are in the panel, through the plugin's own runner, and the verdict is drawn here.
---
--- The cases are what the buffers on screen hold: there is no second copy. A run reads and checks them when it is
--- asked for, and keeps what it sent until the verdict, which is shown with that input. Nothing is stored: the
--- cases last until the problem closes.
+-- One problem's testcase panel: a window under the solution with a Testcase tab (the cases, each a buffer of its own,
+-- or their raw form in one buffer) and a Test Result tab; what its keys do; and what it does as the problem's console
+-- for leetcode.nvim. The cases are what the buffers on screen hold: there is no second copy. What a run sent is kept
+-- until the verdict, which is shown with that input.
 local cases = require "user.leetcode.panel.cases"
 local editor = require "user.leetcode.panel.editor"
 local plugin = require "user.leetcode.plugin"

@@ -1,6 +1,5 @@
--- A view of an article (an editorial, a community solution): its Markdown (markdown.lua) with what a buffer
--- adds to it, a box around each code block with its languages above it and a line across for a rule, and the
--- keys of its code blocks: c copies one, C picks the language they are shown in.
+-- A view of an article (an editorial, a community solution): its Markdown with the boxes and rules that a buffer adds
+-- to it, and the keys of its code blocks.
 local languages = require "user.leetcode.pane.languages"
 local markdown = require "user.leetcode.pane.markdown"
 local pane = require "user.leetcode.pane"

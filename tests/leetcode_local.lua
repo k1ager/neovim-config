@@ -1,10 +1,7 @@
 -- The parts of LeetCode's local runs that need neither leetcode.nvim nor the configuration
--- (lua/user/leetcode/localrun/): the problem's shape and the request (request.lua), where expected outputs come from
--- (expected.lua), the driver with the real python3 (driver.py), and its records made into what the Test Result tab
--- shows (report.lua).
---   tests/run.sh leetcode_local
--- prints "ok: N checks", or what failed and exits with 1. The metadata and descriptions here have the forms LeetCode
--- sends; none was recorded from an account.
+-- (lua/user/leetcode/localrun/{request,expected,report}.lua), and driver.py with the real python3.
+--   bash tests/run.sh leetcode_local
+-- Run it after changing those files.
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 local ok = harness.ok
 

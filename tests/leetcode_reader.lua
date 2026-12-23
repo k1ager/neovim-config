@@ -1,10 +1,7 @@
--- The parts of the LeetCode views (submissions, editorial, community solutions) that need neither leetcode.nvim nor
--- the configuration: the queries and the readers of their answers (lua/user/leetcode/queries.lua), LeetCode's
--- articles made into Markdown (pane/markdown.lua, pane/languages.lua), and the rows of the lists and a
--- submission's page (pane/layout.lua).
---   tests/run.sh leetcode_reader
--- prints "ok: N checks", or what failed and exits with 1. Run it after changing those files. The answers here are
--- built from what LeetCode's schema says of them, not recorded from LeetCode with a session.
+-- The parts of the LeetCode views that need neither leetcode.nvim nor the configuration: the queries and the readers of
+-- their answers (lua/user/leetcode/queries.lua), and lua/user/leetcode/pane/{markdown,languages,layout}.lua.
+--   bash tests/run.sh leetcode_reader
+-- Run it after changing those files.
 local harness = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/harness.lua")
 local ok = harness.ok
 

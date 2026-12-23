@@ -1,12 +1,8 @@
--- <Leader>LX inside the whole configuration (lua/user/leetcode/localrun/debug.lua, anchor.lua and the lines of
--- lua/plugins/dap.lua that register it): a testcase of a solution debugged with nvim-dap, nvim-dap-view and the real
--- debugpy of Mason; where the session stops, what a restart runs, what F5 offers, how the testcase panel makes room,
--- and that no way of closing the problem leaves a session, a process or a window behind.
---   tests/run.sh leetcode_debug
--- prints "ok: N checks", or what failed and exits with 1. Run it after changing those files, and after updating
--- leetcode.nvim, nvim-dap, nvim-dap-python, nvim-dap-view or debugpy. Nothing here reaches the network: LeetCode is
--- the stand-in of tests/leetcode_stub.lua.
--- Left to check by hand: the look of the debugger's window under a problem, and stepping with the keys.
+-- <Leader>LX inside the whole configuration, with nvim-dap, nvim-dap-view and Mason's debugpy:
+-- lua/user/leetcode/localrun/{debug,anchor}.lua, and the lines of lua/plugins/dap.lua that register it.
+--   bash tests/run.sh leetcode_debug
+-- Run it after changing those files, and after updating leetcode.nvim, nvim-dap, nvim-dap-python, nvim-dap-view or
+-- debugpy.
 
 local here = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))
 local harness = dofile(here .. "/harness.lua")

@@ -1,17 +1,8 @@
--- The LeetCode testcase panel inside the whole configuration (lua/user/leetcode/panel/, and the console it is to
--- leetcode.nvim in lua/user/leetcode/plugin.lua): that the plugin uses a problem's console only as the panel
--- knows, the panel's window and keys, the exact text a run sends, what is refused before anything is sent, the
--- states and failures of a run, verdicts of runs and submissions, the cases' labels under editing, the raw form
--- of the cases, and what closing leaves.
---   tests/run.sh leetcode_panel
--- prints "ok: N checks", or what failed and exits with 1. Run it after changing those files, and before you keep
--- an update of leetcode.nvim in lazy-lock.json.
--- Nothing here reaches the network: LeetCode is the stand-in of tests/leetcode_stub.lua, whose answers to runs
--- are built from leetcode.nvim's description of them, not recorded from LeetCode.
--- Left to check by hand, signed in: a run and a submission against LeetCode (the input, output and expected text
--- beside the website's; a wrong answer's marks; a compile error; a runtime error in the second of three cases;
--- `while True: pass`); a class problem and one with strings and null; the panel's look, its height on a small
--- screen, and that typing in a case opens no completion menu.
+-- The LeetCode testcase panel inside the whole configuration: lua/user/leetcode/panel/, and the console that it is to
+-- leetcode.nvim (lua/user/leetcode/plugin.lua).
+--   bash tests/run.sh leetcode_panel
+-- Run it after changing those files, and before keeping an update of leetcode.nvim in lazy-lock.json: the first check
+-- compares the plugin's uses of a console with those the panel answers.
 
 local here = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))
 local harness = dofile(here .. "/harness.lua")
@@ -42,11 +33,9 @@ local run, err = xpcall(function()
   local errors = require "user.leetcode.errors"
 
   ------------------------------------------------------------------------------------------------ census
-  -- Every line of the plugin that names a console, outside the console's own modules: the uses of a problem's
-  -- console that plugin.lua's console answers, and the lines that are no use of one. A line that is not here is
-  -- a use this configuration does not know. Not caught: a console reached under another name (`local c =
-  -- q.console`), a use at another time (the console shown before the question_enter hook), a method that keeps
-  -- its name and changes its meaning.
+  -- Every line of the plugin that names a console, outside the console's own modules: the uses of a problem's console
+  -- that plugin.lua's console answers, and the lines that are no use of one. A line that is not here is a use this
+  -- configuration does not know.
   local USES = {
     ["leetcode/runner/init.lua"] = {
       "data_input = not submit and question.console.testcase:content(),",

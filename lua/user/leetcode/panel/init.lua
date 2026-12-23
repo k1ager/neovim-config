@@ -1,8 +1,6 @@
--- The testcase panel: under each problem's solution, a window with a Testcase tab and a Test Result tab, as on
--- the website (console.lua has one problem's). It takes the place of leetcode.nvim's floating console, so the
--- plugin's :Leet run, submit and console reach it; its other actions are <Leader>L keys
--- (lua/user/leetcode/keys.lua), which work from any window of the problem's tab. Nothing in the panel maps a key
--- of its own. This file is required by buffers.lua for FILETYPE alone: it requires its parts inside functions.
+-- The testcase panel under each problem's solution, in the place of leetcode.nvim's floating console. Nothing in the
+-- panel maps a key of its own: its actions are <Leader>L keys. buffers.lua requires this file for FILETYPE alone, so it
+-- requires its parts inside functions.
 local M = {}
 
 --- The filetype of the panel's buffers.

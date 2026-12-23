@@ -1,12 +1,7 @@
--- The views of a problem beside its code: its submissions, its editorial and the community's solutions, shown
--- where the description is, one at a time, as the website shows Description, Editorial, Solutions and Submissions
--- in one pane. A view is a read-only scratch buffer put into the description's window
--- (lua/user/leetcode/plugin.lua, show_in_description), which the plugin closes with the problem, so nothing
--- here has a window of its own to clean up. This file shows a view, gives it the keys every view has, and puts
--- the description back; editorial.lua, submissions.lua and community.lua ask LeetCode and build the views.
--- Nothing is asked of LeetCode but on a key pressed for that thing. All text of LeetCode's goes into buffer
--- lines only: the winbar holds fixed words. This file is required by buffers.lua for FILETYPE alone: it requires
--- its parts inside functions.
+-- The views of a problem beside its code (submissions, editorial, community solutions), one at a time in the window of
+-- its description: this file shows a view, gives it the keys every view has, and puts the description back. LeetCode is
+-- asked only on a key pressed for that thing, and its text goes into buffer lines only: the winbar holds fixed words.
+-- buffers.lua requires this file for FILETYPE alone, so it requires its parts inside functions.
 local M = {}
 
 --- The filetype of a view's buffer: one of its own, so that nothing made for Markdown or for a language acts on

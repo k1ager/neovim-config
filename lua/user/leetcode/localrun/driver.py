@@ -34,8 +34,8 @@ MAX_PARAMS = 20
 MAX_METHODS = 100
 # A returned list or tree with more nodes than this has a cycle, or is no answer to show.
 MAX_NODES = 10**6
-# LeetCode's own limit is not known. A recursion that passes through C code, as one of an `@cache` function does, also
-# takes a kilobyte or two of the process's stack per call: request.lua gives it a stack that holds as many.
+# LeetCode's own limit is not known. A recursion that passes through C code, as an `@cache` function's does, also takes
+# the process's stack: request.lua gives it one that holds as many calls.
 RECURSION_LIMIT = 10**5
 # The stack of a thread, whose default would be as large as the process's.
 THREAD_STACK_BYTES = 8 * 1024 * 1024

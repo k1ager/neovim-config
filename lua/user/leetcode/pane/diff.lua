@@ -1,7 +1,6 @@
--- A submission's code beside the solution's, in Neovim's diff mode: the left window shows a read-only copy of
--- the solution with the submission's code in place of its own, so that the two differ only where the code
--- does, and `do` in the solution takes a change from the submission. Diff mode is a state of both windows: it
--- is ended on every way out of the view.
+-- A submission's code beside the solution's, in Neovim's diff mode: the left window shows a read-only copy of the
+-- solution with the submission's code in place of its own. Diff mode is a state of both windows: it is ended on every
+-- way out of the view.
 local languages = require "user.leetcode.pane.languages"
 local pane = require "user.leetcode.pane"
 local plugin = require "user.leetcode.plugin"

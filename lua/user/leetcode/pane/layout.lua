@@ -1,8 +1,7 @@
--- The lines of the views that are no articles: the rows of the Submissions and Solutions lists, and a
--- submission's page. Every text of LeetCode's in them is cut, made one line where it is one, and has its control
--- and invisible characters removed or spelled out (lua/user/leetcode/untrusted.lua); in a submission's page,
--- which is highlighted as Markdown, such text stands only inside a code fence. Knows nothing of buffers, of
--- requests or of leetcode.nvim: the time is passed in.
+-- The lines of the views that are no articles: the rows of the Submissions and Solutions lists, and a submission's
+-- page. Every text of LeetCode's in them is cut and has its control and invisible characters removed or spelled out;
+-- in a submission's page, which is highlighted as Markdown, it stands only inside a code fence. Knows nothing of
+-- buffers, of requests or of leetcode.nvim: the time is passed in.
 local languages = require "user.leetcode.pane.languages"
 local untrusted = require "user.leetcode.untrusted"
 

@@ -1,7 +1,6 @@
--- The Submissions view (<Leader>Lh): your submissions of the problem, newest first, and under each its page:
--- the verdict, what it failed at and its code, which p loads into the solution and d shows as a diff against
--- it. LeetCode is asked for a page of the list when the view is first opened in a tab and on "Load more", and
--- for a submission when it is first opened; signed out, nothing is asked.
+-- The Submissions view (<Leader>Lh): your submissions of the problem, and under each its page, whose code can be loaded
+-- into the solution or shown as a diff against it. LeetCode is asked only on a key, for a page of the list or for a
+-- submission that is opened the first time; signed out, nothing is asked.
 local diff = require "user.leetcode.pane.diff"
 local languages = require "user.leetcode.pane.languages"
 local layout = require "user.leetcode.pane.layout"

@@ -395,7 +395,7 @@ local run, err = xpcall(function()
   closed()
   ok(":q! does not", not has(on_disk(), "closed with :q!"), on_disk())
   local open = edited "answered No"
-  -- (what a "No" to :confirm's question does before the buffer goes: a headless Neovim answers every question
+  -- (what a "No" to the question of <Leader>x does before the buffer goes: a headless Neovim answers every question
   -- with its default)
   vim.bo[open.bufnr].modified = false
   vim.cmd "q"

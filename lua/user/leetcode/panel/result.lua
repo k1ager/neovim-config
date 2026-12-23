@@ -1,8 +1,7 @@
 -- What the Test Result tab shows, as data: LeetCode's answer to a run or a submission made into a model, and the
--- models of the states before there is an answer (a local run's are made in lua/user/leetcode/localrun/report.lua).
--- Every field of an answer is untrusted: one of the wrong type counts as absent, and every text is cut to a size and
--- has its invisible characters spelled out (lua/user/leetcode/untrusted.lua). Knows nothing of buffers or of
--- leetcode.nvim, and loads in a Neovim without the configuration (tests/leetcode_cases.lua).
+-- models of the states before there is one. Every field of an answer is untrusted: one of the wrong type counts as
+-- absent, and every text is cut to a size and has its invisible characters spelled out. Knows nothing of buffers or of
+-- leetcode.nvim, and loads in a Neovim without the configuration.
 local cases = require "user.leetcode.panel.cases"
 local untrusted = require "user.leetcode.untrusted"
 

@@ -1,11 +1,9 @@
--- LeetCode's GraphQL for the views of a problem (lua/user/leetcode/pane/): the one place that knows the queries.
--- Per operation a `request` that gives the query's text and its variables, and a `read` that makes a model of
--- the answer's `data`. Values go only into the variables, never into a query's text. Every field of an answer is
--- untrusted: a reader checks each one it uses, cuts each text to a size, ignores the others, and never raises.
--- For an answer it cannot use it returns nil and the path of the first bad field, in this file's own words and
--- never a value of the answer's. A JSON null is vim.NIL here (leetcode.nvim decodes without `luanil`), and
--- counts as absent. The queries were checked against leetcode.com's schema only. Pure Lua: it loads in a Neovim
--- without the configuration (tests/leetcode_queries.lua).
+-- LeetCode's GraphQL for the views of a problem: the one place that knows the queries. Per operation a `request` that
+-- gives the query's text and its variables, and a `read` that makes a model of the answer's `data`. Values go only into
+-- the variables, never into a query's text. Every field of an answer is untrusted: a reader checks and cuts each one it
+-- uses, never raises, and for an answer it cannot use returns nil and the path of the first bad field, never a value.
+-- A JSON null is vim.NIL here (leetcode.nvim decodes without `luanil`), and counts as absent. Pure Lua: it loads in a
+-- Neovim without the configuration.
 local untrusted = require "user.leetcode.untrusted"
 
 local M = {}

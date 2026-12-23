@@ -1,14 +1,13 @@
 -- Text that LeetCode sent (verdicts, outputs, articles, names), made fit to show in a buffer: characters that are
--- invisible or reorder the text around them are spelled out, and a text is cut to a size. The one list of such
--- characters for every LeetCode view. Such text goes into buffer lines only, never into a winbar, a statusline, a
--- notification or a command. Pure Lua: it loads in a Neovim without the configuration.
+-- invisible or reorder the text around them are spelled out, and a text is cut to a size. Such text goes into buffer
+-- lines only, never into a winbar, a statusline, a notification or a command. Pure Lua: it loads in a Neovim without
+-- the configuration.
 local bit = require "bit"
 
 local M = {}
 
 -- Bidirectional controls (U+200E, U+200F, U+202A-U+202E, U+2066-U+2069) and zero-width characters (U+200B-U+200D,
--- U+2060, U+FEFF), as patterns of their UTF-8 bytes. Two texts that differ only in one of them would look the
--- same; a bidirectional control can show text in another order than it has.
+-- U+2060, U+FEFF), as patterns of their UTF-8 bytes.
 local INVISIBLE = {
   "\226\128[\139-\143\170-\174]",
   "\226\129[\160\166-\169]",

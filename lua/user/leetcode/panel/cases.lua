@@ -1,7 +1,7 @@
--- The shape and rules of a problem's testcases: how many lines one case has and what each line is called, whether
--- a set of cases may be sent, the text that is sent, and the raw "Source" form of the cases. A case is a list of
--- lines, one value per line, as LeetCode's `data_input` has them. Knows nothing of buffers or of leetcode.nvim,
--- and loads in a Neovim without the configuration (tests/leetcode_cases.lua).
+-- The shape and rules of a problem's testcases: how many lines one case has and what each line is called, whether a
+-- set of cases may be sent, the text that is sent, and the raw "Source" form. A case is a list of lines, one value per
+-- line, as LeetCode's `data_input` has them. Knows nothing of buffers or of leetcode.nvim, and loads in a Neovim
+-- without the configuration.
 local M = {}
 
 --- The most cases sent in one run, and the largest text sent. Both are this configuration's own limits: LeetCode's
@@ -73,9 +73,9 @@ end
 local function plural(n, word) return ("%d %s%s"):format(n, word, n == 1 and "" or "s") end
 
 --- Whether `cases` may be sent: 1 to MAX_CASES cases, each of the shape's number of lines, none of them blank,
---- together at most MAX_BYTES; and with `json`, every line a JSON value or a line of an example (LeetCode writes
---- its inputs as JSON values; its own examples are taken as they are). Without a known number of lines only the
---- counts and the size are checked. The first problem found is returned, by rule and then by case.
+--- together at most MAX_BYTES; and with `json`, every line a JSON value or a line of an example. Without a known
+--- number of lines only the counts and the size are checked. The first problem found is returned, by rule and then by
+--- case.
 ---@param cases string[][]
 ---@param shape user.leetcode.panel.Shape
 ---@param json boolean?
@@ -126,9 +126,8 @@ function M.validate(cases, shape, json)
   return true
 end
 
---- The text LeetCode is sent for `cases`: every line of every case, in order, one per line. LeetCode cuts it into
---- cases by the problem's number of parameters. (As leetcode.nvim's console builds it:
---- lua/leetcode-ui/popup/console/testcase.lua, content.)
+--- The text LeetCode is sent for `cases`: every line of every case, in order, one per line, as leetcode.nvim's console
+--- builds it. LeetCode cuts it into cases by the problem's number of parameters.
 ---@param cases string[][]
 ---@return string
 function M.serialise(cases)
@@ -174,9 +173,8 @@ function M.parse_source(lines, shape)
   return cases
 end
 
---- Which case of the raw form `lines` the row `row` (from 1) is in: the one its line belongs to, or for a blank
---- line the one that follows; never more than the number of cases (at least 1). 1 without a known number of
---- lines.
+--- Which case of the raw form `lines` the row `row` (from 1) is in: its line's, or for a blank line the one that
+--- follows; from 1 to the number of cases. 1 without a known number of lines.
 ---@param lines string[]
 ---@param row integer
 ---@param shape user.leetcode.panel.Shape

@@ -1,7 +1,6 @@
--- How the testcase panel looks: a result's model as lines and highlight marks, the winbar's text, and the
--- highlight groups. The winbar is made of fixed words, integers and the names of these groups only: no text of
--- LeetCode's or the user's reaches it, so nothing can put a `%` item there. Apart from define_highlights, loads in
--- a Neovim without the configuration (tests/leetcode_cases.lua).
+-- How the testcase panel looks: a result's model as lines and highlight marks, the winbar's text, and the highlight
+-- groups. The winbar is made of fixed words, integers and the names of these groups only: a text of LeetCode's or the
+-- user's could put a `%` item there. Apart from define_highlights, loads in a Neovim without the configuration.
 local result = require "user.leetcode.panel.result"
 
 local M = {}

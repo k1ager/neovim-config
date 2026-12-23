@@ -5,8 +5,8 @@ local plugin = require "user.leetcode.plugin"
 
 local M = {}
 
--- Whether `tabpage` outlives LeetCode: it has a window that is none of LeetCode's (the menu, the descriptions and
--- the consoles, which leetcode.nvim closes after the leave hooks; it has closed the solutions' windows before).
+-- Whether `tabpage` outlives LeetCode: it has a window that is none of LeetCode's (the menu, the descriptions and the
+-- testcase panels, which close after the leave hooks; the solutions' windows have closed before).
 local function outlives_leetcode(tabpage)
   if not (tabpage and vim.api.nvim_tabpage_is_valid(tabpage)) then return false end
   for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tabpage)) do

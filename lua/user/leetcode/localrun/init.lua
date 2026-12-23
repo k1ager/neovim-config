@@ -1,7 +1,6 @@
--- <Leader>Lx: runs a problem's Python 3 solution on this machine against the panel's testcases, and shows what came
--- of it in the Test Result tab. Nothing is sent to LeetCode. driver.py does the running, in a process group of its
--- own: the solution runs with the user's rights, so what keeps a bad one in check is that the whole group can be
--- killed, by the key, by a limit, as the problem closes and as Neovim quits.
+-- <Leader>Lx: runs a problem's Python 3 solution on this machine against the panel's testcases. Nothing is sent to
+-- LeetCode. The solution runs with the user's rights, in driver.py and a process group of its own: what keeps a bad one
+-- in check is that the whole group can be killed, by the key, by a limit, as the problem closes and as Neovim quits.
 local M = {}
 
 -- The most that is read of the driver's results, and the most it may print besides.

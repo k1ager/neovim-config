@@ -1,6 +1,5 @@
--- The Editorial view (<Leader>Le): LeetCode's own article on the problem, asked for when the view is first
--- opened and kept until :Leet exit. An editorial's code is not in its text: the article names code blocks that
--- LeetCode keeps apart, which one more request loads, all of them at once.
+-- The Editorial view (<Leader>Le): LeetCode's own article on the problem, asked for when the view is first opened. Its
+-- code is not in its text: the article names code blocks, which one more request loads, all of them at once.
 local article = require "user.leetcode.pane.article"
 local markdown = require "user.leetcode.pane.markdown"
 local pages = require "user.leetcode.pages"
