@@ -58,8 +58,8 @@ end
 
 local warned_missing_component = false -- rustaceanvim resolves the server command more than once per start
 
--- rust-analyzer answers codeLens/resolve with "content modified" while it indexes, and Neovim 0.12 does not
--- retry: the lenses stay blank. Ask again once its `rustAnalyzer/*` progress has been quiet for 500 ms.
+-- rust-analyzer answers codeLens/resolve with "content modified" while it indexes, and Neovim does not retry:
+-- the lenses stay blank. Ask again once its `rustAnalyzer/*` progress has been quiet for 500 ms.
 local refresh_generation = {} ---@type table<integer, integer> client id -> last scheduled refresh
 local function refresh_codelens_after_indexing(ev)
   local params = ev.data.params

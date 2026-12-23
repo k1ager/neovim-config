@@ -178,7 +178,7 @@ local SCRIPT = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/colour.l
 function M.colour(tokens, run)
   local found = blocks_among(tokens)
   if not found[1] then return tokens end
-  -- (a Neovim that is ended leaves its socket behind: this one's is in the temporary directory, which goes
+  -- (a Neovim that is killed leaves its socket behind: this one's is in the temporary directory, which goes
   -- when the Neovim that asks exits)
   local neovim = { vim.v.progpath, "--clean", "--headless", "-i", "NONE", "--listen", vim.fn.tempname(), "-l", SCRIPT }
   local written, why = run(neovim, vim.json.encode { runtimepath = vim.o.runtimepath, blocks = found })
