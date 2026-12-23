@@ -989,10 +989,11 @@ local run, err = xpcall(function()
   -- R4: :AstroReload makes the cleanup's autocommands again (with clear = true), after neo-tree's: as it does
   vim.cmd "Leet"
   wait_for("the sign-in", plugin.signed_in)
-  local remade = api.nvim_get_autocmds { group = view.AUGROUP }
-  api.nvim_create_augroup(view.AUGROUP, { clear = true })
+  local group = require("user.leetcode.localrun.anchor").AUGROUP
+  local remade = api.nvim_get_autocmds { group = group }
+  api.nvim_create_augroup(group, { clear = true })
   for _, au in ipairs(remade) do
-    api.nvim_create_autocmd(au.event, { group = view.AUGROUP, desc = au.desc, callback = au.callback })
+    api.nvim_create_autocmd(au.event, { group = group, desc = au.desc, callback = au.callback })
   end
   ok(
     "R4: (the cleanup's WinClosed now runs after neo-tree's)",

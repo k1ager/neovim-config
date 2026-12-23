@@ -8,9 +8,6 @@ local plugin = require "user.leetcode.plugin"
 
 local M = {}
 
---- What lua/plugins/leetcode.lua makes autocommands of.
-M.AUGROUP, M.on_win_closed, M.on_quit_pre = anchor.AUGROUP, anchor.on_win_closed, anchor.on_quit_pre
-
 local REFUSED = "The Problems view does not open after the configuration was reloaded: it could no longer be "
   .. "closed safely with its problem. Restart Neovim to use it."
 

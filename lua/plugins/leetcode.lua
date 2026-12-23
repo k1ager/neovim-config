@@ -128,22 +128,23 @@ return {
       -- (for a start of leetcode.nvim that fails before its enter hooks: the guard is not on then, and the solutions
       -- directory stays the global one)
       table.insert(opts.sessions.ignore.dirs, require("user.leetcode.buffers").home())
-      -- The Problems view goes with its tab's problem or menu (lua/user/leetcode/tree/view.lua says how). Made here,
-      -- at startup, not as LeetCode starts: neo-tree makes its own WinClosed handler when it loads, and this one
-      -- must run before it (autocommands run in the order they were made), or neo-tree would already have
-      -- scheduled its close of the last window, which then closes whatever window is current (after :AstroReload,
-      -- which makes them again, the view refuses to open). Outside LeetCode each returns after one check, loading
-      -- nothing. (No `return` in the callbacks: a true result would delete the autocommand.)
-      opts.autocmds[require("user.leetcode.tree.view").AUGROUP] = {
+      -- The Problems view and the debugger's windows go with their tab's problem or menu
+      -- (lua/user/leetcode/localrun/anchor.lua says how). Made here, at startup, not as LeetCode starts: neo-tree
+      -- makes its own WinClosed handler when it loads, and this one must run before it (autocommands run in the
+      -- order they were made), or neo-tree would already have scheduled its close of the last window, which then
+      -- closes whatever window is current (after :AstroReload, which makes them again, the view refuses to open).
+      -- Outside LeetCode each returns after one check, loading nothing. (No `return` in the callbacks: a true
+      -- result would delete the autocommand.)
+      opts.autocmds[require("user.leetcode.localrun.anchor").AUGROUP] = {
         {
           event = "WinClosed",
           desc = "Close the LeetCode view with its problem or menu",
-          callback = function(ev) require("user.leetcode.tree.view").on_win_closed(tonumber(ev.match)) end,
+          callback = function(ev) require("user.leetcode.localrun.anchor").on_win_closed(tonumber(ev.match)) end,
         },
         {
           event = "QuitPre",
           desc = "Close the LeetCode view before its problem or menu",
-          callback = function() require("user.leetcode.tree.view").on_quit_pre() end,
+          callback = function() require("user.leetcode.localrun.anchor").on_quit_pre() end,
         },
       }
     end,
